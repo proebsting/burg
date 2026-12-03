@@ -20,6 +20,11 @@
  *
  * Intermediate results go in the temporaries $1-$8, so variables should
  * live elsewhere ($9-$15 are the callee-saved registers).
+ *
+ * History: this grammar began as a bug report.  As submitted, none of its
+ * rules had a leaf operator, which made burg fail an assertion in plank.c
+ * instead of reporting the error.  It was turned into a working example
+ * afterwards.
  */
 #include <ctype.h>
 #include <stdio.h>
