@@ -76,7 +76,7 @@ y.tab.h: y.tab.c
 	@:
 
 clean:
-	rm -f *.o y.tab.h y.tab.c core burg *.aux *.log *.dvi sample sample.c tmp
+	rm -f *.o y.tab.h y.tab.c core burg *.aux *.log *.dvi sample sample.c tmp tmp.c
 	rm -rf *.dSYM
 
 $(FE_OBJS):	b.h
@@ -97,3 +97,6 @@ test: burg sample.gr
 	./burg -I      sample.gr -o tmp && cmp tmp sample.c
 	./burg -I -O0 <sample.gr   >tmp && cmp tmp sample.c
 	./burg -I -=  <sample.gr   >tmp && cmp tmp sample.c
+	./sample | sed 's/^Node [^=]*=/Node =/' >tmp
+	./burg -I -T  <sample.gr   >tmp.c && $(CC) $(CFLAGS) -o sample tmp.c
+	./sample | sed 's/^Node [^=]*=/Node =/' | cmp - tmp

@@ -130,6 +130,7 @@ makeLabel(void)
 static void
 makeState(void)
 {
+	fprintf(outfile, "int %s_state(int op, int l, int r);\n", prefix);
 	fprintf(outfile, "int %s_state(int op, int l, int r) {\n", prefix);
 	fprintf(outfile, 
 	"\t%s_assert(l >= 0 && l < %d, PANIC(\"Bad state %%d passed to %s_state\\n\", l));\n",
@@ -764,6 +765,7 @@ makeStringArray(void)
 void
 makeRule(void)
 {
+	fprintf(outfile, "int %s_rule(int state, int goalnt);\n", prefix);
 	fprintf(outfile, "int %s_rule(int state, int goalnt) {\n", prefix);
 	fprintf(outfile, 
 	"\t%s_assert(state >= 0 && state < %d, PANIC(\"Bad state %%d passed to %s_rule\\n\", state));\n",
@@ -772,7 +774,7 @@ makeRule(void)
 	"\t%s_assert(goalnt >= 1 && goalnt < %d, PANIC(\"Bad goalnt %%d passed to %s_rule\\n\", state));\n",
 				prefix, max_nonterminal, prefix);
 	fprintf(outfile, "\treturn %s_RuleNo[state][goalnt-1];\n", prefix);
-	fprintf(outfile, "};\n");
+	fprintf(outfile, "}\n");
 }
 
 static StrTable kids;
@@ -947,6 +949,18 @@ makeDebug(void)
 void
 makeSimple(void)
 {
+	int i;
+
+	/*
+	 * The simple tables keep the original state numbers, so the arrays
+	 * emitted for -I (state strings, delta costs) list the states in
+	 * that order; only makePlanks() sorts and renumbers them.
+	 */
+	sortedStates = (Item_Set *) zalloc(globalMap->count * sizeof(Item_Set));
+	for (i = 1; i < globalMap->count; i++) {
+		sortedStates[i-1] = globalMap->set[i];
+	}
+
 	makeRuleTable();
 	makeTables();
 	makeRule();
