@@ -1,4 +1,4 @@
-# Builds the instruction selector described by code.burg.txt.
+# Builds the instruction selector described by alpha-isel.gr.
 # Run "make burg" in the parent directory first.
 
 BURG	= ../burg
@@ -6,17 +6,17 @@ CFLAGS	= -g -std=c99 -Wall -Wextra -pedantic
 
 all: test
 
-code.c: code.burg.txt $(BURG)
-	$(BURG) -I code.burg.txt -o code.c
+alpha-isel.c: alpha-isel.gr $(BURG)
+	$(BURG) -I alpha-isel.gr -o alpha-isel.c
 
-code: code.c
-	$(CC) $(CFLAGS) -o code code.c
+alpha-isel: alpha-isel.c
+	$(CC) $(CFLAGS) -o alpha-isel alpha-isel.c
 
-test: code
-	./code <sample.in | cmp - sample.out
+test: alpha-isel
+	./alpha-isel <sample.in | cmp - sample.out
 
 clean:
-	rm -f code code.c
+	rm -f alpha-isel alpha-isel.c
 	rm -rf *.dSYM
 
 .PHONY: all test clean

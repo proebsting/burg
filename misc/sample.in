@@ -1,4 +1,4 @@
-# Statements for the selector built from code.burg.txt; see its header.
+# Statements for the selector built from alpha-isel.gr; see its header.
 
 # r9 = r10 + r11
 (ass r9 (add r10 r11))

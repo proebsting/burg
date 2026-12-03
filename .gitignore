@@ -7,5 +7,5 @@ sample
 sample.c
 tmp
 tmp.c
-misc/code
-misc/code.c
+misc/alpha-isel
+misc/alpha-isel.c
