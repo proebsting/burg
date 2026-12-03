@@ -485,6 +485,14 @@ explain relative costs.
 \odescr{d}{}
 Report a few statistics and flag unused rules and terminals.
 %
+\odescr{e}{} $N$
+Experimental; best left at its default of zero.  \PROG packs its tables
+by letting compatible columns share storage.  With this option, columns
+that disagree in at most $N$ entries may also share, and the entries
+that disagree are recorded as exceptions.  \var{burm\_rule} honors the
+exceptions but the code that computes states does not, so a \PARSER
+built with $N$ greater than zero can label trees incorrectly.
+%
 \odescr{o}{} {\it file}
 Write parser into {\it file}.  Otherwise it writes to the standard output.
 %
@@ -502,6 +510,9 @@ default packed tables.  The resulting \PARSER is easier to read, and
 it offers the same interface, including everything that \option{I}
 adds.
 %
+\odescr{G}{}
+Accepted for compatibility; it has no effect.
+%
 \odescr{I}{}
 Emit code for \var{burm\_arity}, \var{burm\_child}, \var{burm\_cost},
 \var{burm\_ntname}, \var{burm\_op\_label}, \var{burm\_opname},
@@ -510,6 +521,17 @@ Emit code for \var{burm\_arity}, \var{burm\_child}, \var{burm\_cost},
 \odescr{O}{} $N$
 Change the principal cost to $N$.  Elements of each cost vector are
 numbered from zero.
+%
+\odescr{S}{}
+Generate a faster labeller that does not check for state zero.
+Normally, a node with an unmatched child is itself labelled with state
+zero.  With this option \PARSER omits that test, so it must be given
+only trees that the grammar derives; other trees are silently
+mislabelled.  The option has no effect with \option{T}.
+%
+\odescr{V}{}
+Print \PROG's version on the standard error output, then proceed
+normally.
 %
 \odescr{=}{}
 Compare costs lexicographically, using all costs in the given order.
