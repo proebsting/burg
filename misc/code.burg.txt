@@ -1,0 +1,340 @@
+%{
+/*
+ * A small instruction selector for Alpha-style assembly.
+ *
+ * It reads assignment statements, written as parenthesized prefix
+ * trees, from standard input and prints the code selected for each:
+ *
+ *	(ass r9 (add (mul r10 4) (rel r11 16)))
+ *
+ * Leaves:	rN	the variable living in register $N
+ *		123	an integer constant
+ *		nil	the null pointer
+ * Operators:	add sub mul and or gt eq	binary
+ *		not neg				unary
+ *		(rel base offset)		load the quadword at base+offset
+ *		(ass rN expr)			assignment; one per statement
+ *
+ * Constants in 0..255 are used as immediate operands where an instruction
+ * allows it; the tree parser picks the cheapest cover.
+ *
+ * Intermediate results go in the temporaries $1-$8, so variables should
+ * live elsewhere ($9-$15 are the callee-saved registers).
+ */
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Operator numbers; these must match the %term declaration below. */
+enum {
+	OPADD = 1, OPSUB = 2, OPREG = 3, OPASS = 4, OPMUL = 5, OPAND = 6,
+	OPOR = 7, OPNOT = 8, OPNEG = 9, OPGRE = 10, OPEQU = 11, OPREL = 12,
+	OPNIL = 13, OPNUM = 14, OPLIT = 15
+};
+
+typedef struct treenode {
+	int op;
+	struct treenode *kids[2];
+	int state;
+	int value;	/* OPNUM, OPLIT: the constant; OPREG: the register */
+	int resultreg;	/* register holding this node's value */
+} treenode;
+
+typedef treenode *NODEPTR_TYPE;
+
+#define OP_LABEL(p)	((p)->op)
+#define LEFT_CHILD(p)	((p)->kids[0])
+#define RIGHT_CHILD(p)	((p)->kids[1])
+#define STATE_LABEL(p)	((p)->state)
+#define PANIC		printf
+%}
+
+%start assign 
+%term OPADD=1 OPSUB=2 OPREG=3 OPASS=4 OPMUL=5 OPAND=6 OPOR=7 OPNOT=8 OPNEG=9 OPGRE=10 OPEQU=11 OPREL=12 OPNIL=13 OPNUM=14 OPLIT=15
+
+%%
+reg:	OPADD(reg,reg)	 = 1 ( 1 );
+reg:	OPSUB(reg,reg)	 = 2 ( 1 );
+reg:	OPMUL(reg,reg)	 = 3 ( 1 );
+reg:	OPAND(reg,reg)     = 4 ( 1 );
+reg:	OPOR(reg,reg)     = 5 ( 1 );
+reg:	OPNOT(reg)     = 6 ( 1 );
+reg:	OPNEG(reg)     = 7 ( 1 );
+assign:	OPASS(OPREG,reg)     = 8 ( 1 );
+reg:	OPGRE(reg,reg)     = 9 ( 1 );
+reg:	OPEQU(reg,reg)     = 10 ( 1 );
+reg:	OPREL(reg,con)     = 11 ( 1 );
+reg:	OPNIL     = 12 ( 1 );
+reg:	con	 = 13 ( 1 );
+reg:	OPREG	 = 14 ( 0 );
+con:	OPLIT	 = 15 ( 0 );
+reg:	OPADD(reg,con)	 = 16 ( 1 );
+reg:	OPSUB(reg,con)	 = 17 ( 1 );
+reg:	OPMUL(reg,con)	 = 18 ( 1 );
+reg:	OPREL(reg,reg)     = 19 ( 2 );
+reg:	OPNUM	 = 20 ( 1 );
+%%
+
+#define FIRST_TEMP	1
+#define LAST_TEMP	8
+
+static int line = 1;
+static int inuse[LAST_TEMP + 1];
+
+static void burm_reduce(NODEPTR_TYPE this, int goalnt);
+
+static void fail(const char *msg)
+{
+	fprintf(stderr, "line %d: %s\n", line, msg);
+	exit(1);
+}
+
+static int newtemp(void)
+{
+	int r;
+
+	for (r = FIRST_TEMP; r <= LAST_TEMP; r++) {
+		if (!inuse[r]) {
+			inuse[r] = 1;
+			return r;
+		}
+	}
+	fail("expression too complex: out of temporary registers");
+	return 0;
+}
+
+/* Release p's register if it is a temporary rather than a variable. */
+static void release(NODEPTR_TYPE p)
+{
+	if (p->op != OPREG && p->resultreg >= FIRST_TEMP && p->resultreg <= LAST_TEMP)
+		inuse[p->resultreg] = 0;
+}
+
+/* ---------- reading trees ---------- */
+
+static struct { const char *name; int op, arity; } ops[] = {
+	{ "add", OPADD, 2 }, { "sub", OPSUB, 2 }, { "mul", OPMUL, 2 },
+	{ "and", OPAND, 2 }, { "or",  OPOR,  2 }, { "gt",  OPGRE, 2 },
+	{ "eq",  OPEQU, 2 }, { "rel", OPREL, 2 }, { "ass", OPASS, 2 },
+	{ "not", OPNOT, 1 }, { "neg", OPNEG, 1 },
+};
+
+static int nextchar(void)
+{
+	int ch;
+
+	for (;;) {
+		ch = getchar();
+		if (ch == '\n')
+			line++;
+		if (ch == '#') {		/* comment to end of line */
+			while ((ch = getchar()) != EOF && ch != '\n')
+				;
+			line++;
+		} else if (ch == EOF || !isspace(ch)) {
+			return ch;
+		}
+	}
+}
+
+static NODEPTR_TYPE newnode(int op, int value)
+{
+	NODEPTR_TYPE p = calloc(1, sizeof *p);
+
+	if (p == NULL)
+		fail("out of memory");
+	p->op = op;
+	p->value = value;
+	return p;
+}
+
+static void word(int ch, char *buf, size_t size)
+{
+	size_t n = 0;
+
+	while (ch != EOF && (isalnum(ch) || ch == '-')) {
+		if (n + 1 >= size)
+			fail("token too long");
+		buf[n++] = (char) ch;
+		ch = getchar();
+	}
+	buf[n] = '\0';
+	if (ch != EOF)
+		ungetc(ch, stdin);
+	if (n == 0)
+		fail("syntax error");
+}
+
+/* Parse one tree whose first character, ch, has already been read. */
+static NODEPTR_TYPE readtree(int ch)
+{
+	char buf[32];
+	char *end;
+	NODEPTR_TYPE p;
+	size_t i;
+	int k;
+
+	if (ch != '(') {
+		long v;
+
+		word(ch, buf, sizeof buf);
+		if (strcmp(buf, "nil") == 0)
+			return newnode(OPNIL, 0);
+		if (buf[0] == 'r') {
+			v = strtol(buf + 1, &end, 10);
+			if (end == buf + 1 || *end != '\0' || v < 0 || v > 31)
+				fail("bad register; expected r0..r31");
+			p = newnode(OPREG, (int) v);
+			p->resultreg = (int) v;
+			return p;
+		}
+		v = strtol(buf, &end, 10);
+		if (*end != '\0')
+			fail("expected a register, a number, nil or '('");
+		/* constants that fit an instruction's 8-bit literal field */
+		return newnode(v >= 0 && v <= 255 ? OPLIT : OPNUM, (int) v);
+	}
+
+	word(nextchar(), buf, sizeof buf);
+	for (i = 0; i < sizeof ops / sizeof ops[0]; i++)
+		if (strcmp(buf, ops[i].name) == 0)
+			break;
+	if (i == sizeof ops / sizeof ops[0])
+		fail("unknown operator");
+	p = newnode(ops[i].op, 0);
+	for (k = 0; k < ops[i].arity; k++) {
+		ch = nextchar();
+		if (ch == ')' || ch == EOF)
+			fail("too few operands");
+		p->kids[k] = readtree(ch);
+	}
+	if (nextchar() != ')')
+		fail("expected ')'");
+	return p;
+}
+
+static void freetree(NODEPTR_TYPE p)
+{
+	if (p != NULL) {
+		freetree(p->kids[0]);
+		freetree(p->kids[1]);
+		free(p);
+	}
+}
+
+int main(void)
+{
+	int ch;
+
+	while ((ch = nextchar()) != EOF) {
+		int start = line;
+		NODEPTR_TYPE root = readtree(ch);
+
+		burm_label(root);
+		if (burm_rule(STATE_LABEL(root), 1) == 0) {
+			line = start;
+			fail("not an assignment statement: expected (ass rN expr)");
+		}
+		burm_reduce(root, 1);
+		freetree(root);
+	}
+	return 0;
+}
+
+/* ---------- emitting code ---------- */
+
+static void burm_reduce(NODEPTR_TYPE this, int goalnt)
+{
+  int ruleNo = burm_rule (STATE_LABEL(this), goalnt);
+  short *nts = burm_nts[ruleNo];
+  NODEPTR_TYPE kids[2];
+  int i;
+
+  if (ruleNo==0) {
+    fprintf(stderr, "tree cannot be derived from start symbol\n");
+    exit(1);
+  }
+  burm_kids (this, ruleNo, kids);
+  for (i = 0; nts[i]; i++)
+    burm_reduce (kids[i], nts[i]);    /* reduce kids */
+
+#ifdef DEBUG
+  printf ("\t# %s\n", burm_string[ruleNo]);  /* display rule */
+#endif
+
+  /*
+   * The operands are dead once this instruction has used them, so their
+   * temporaries can be reused, even for this node's own result.
+   */
+  for (i = 0; nts[i]; i++)
+    if (kids[i] != this)
+      release(kids[i]);
+
+  switch (ruleNo) {
+  case 8:	/* assign: OPASS(OPREG,reg) */
+    printf("\tmov $%d, $%d\n", kids[0]->resultreg, LEFT_CHILD(this)->resultreg);
+    return;
+  case 13:	/* reg: con */
+  case 20:	/* reg: OPNUM */
+    this->resultreg = newtemp();
+    printf("\tldiq $%d, %d\n", this->resultreg, this->value);
+    return;
+  case 14:	/* reg: OPREG -- already in its register */
+  case 15:	/* con: OPLIT -- used as an immediate by the parent */
+    return;
+  }
+
+  this->resultreg = newtemp();
+  switch (ruleNo) {
+  case 4:
+    printf("\tand $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 5:
+    printf("\tor $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 6:
+    printf("\tnot $%d, $%d\n", kids[0]->resultreg, this->resultreg);
+    break;
+  case 7:
+    printf("\tnegq $%d, $%d\n", kids[0]->resultreg, this->resultreg);
+    break;
+  case 9:	/* a > b is b < a */
+    printf("\tcmplt $%d, $%d, $%d\n", kids[1]->resultreg, kids[0]->resultreg, this->resultreg);
+    break;
+  case 10:
+    printf("\tcmpeq $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 11:	/* reg: OPREL(reg,con) */
+    printf("\tldq $%d, %d($%d)\n", this->resultreg, kids[1]->value, kids[0]->resultreg);
+    break;
+  case 12:	/* nil is zero; $31 always reads as zero */
+    printf("\tmov $31, $%d\n", this->resultreg);
+    break;
+  case 1:
+    printf("\taddq $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 2:
+    printf("\tsubq $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 3:
+    printf("\tmulq $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    break;
+  case 16:	/* reg: OPADD(reg,con) */
+    printf("\taddq $%d, %d, $%d\n", kids[0]->resultreg, kids[1]->value, this->resultreg);
+    break;
+  case 17:	/* reg: OPSUB(reg,con) */
+    printf("\tsubq $%d, %d, $%d\n", kids[0]->resultreg, kids[1]->value, this->resultreg);
+    break;
+  case 18:	/* reg: OPMUL(reg,con) */
+    printf("\tmulq $%d, %d, $%d\n", kids[0]->resultreg, kids[1]->value, this->resultreg);
+    break;
+  case 19:	/* reg: OPREL(reg,reg) -- computed offset */
+    printf("\taddq $%d, $%d, $%d\n", kids[0]->resultreg, kids[1]->resultreg, this->resultreg);
+    printf("\tldq $%d, 0($%d)\n", this->resultreg, this->resultreg);
+    break;
+  default:
+    fprintf(stderr, "no code for rule %d\n", ruleNo);
+    exit(1);
+  }
+}

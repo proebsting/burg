@@ -1,0 +1,20 @@
+# Statements for the selector built from code.burg.txt; see its header.
+
+# r9 = r10 + r11
+(ass r9 (add r10 r11))
+
+# small constants become immediates, large ones are loaded first
+(ass r9 (add r10 4))
+(ass r9 (add r10 1000))
+
+# r9 = r10 * 4 + r11->field at offset 16
+(ass r9 (add (mul r10 4) (rel r11 16)))
+
+# r12 = (r9 > r10) and not (r11 == nil)
+(ass r12 (and (gt r9 r10) (not (eq r11 nil))))
+
+# r9 = -(r10 - 7) or r13[r14]
+(ass r9 (or (neg (sub r10 7)) (rel r13 r14)))
+
+# r15 = 42
+(ass r15 42)
