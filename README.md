@@ -41,7 +41,9 @@ no size-mismatch warnings.
 
 ## Contents
 
-Apart from this `README.md`, every file is exactly as extracted:
+The archive supplied these files. The sources, `Makefile` and `sample.gr`
+have since been modernized (see Building); `git log` has the details, and
+the archives still hold the originals:
 
 - Documentation: `README`, `COPYRIGHT`, `doc.tex`
 - Build: `Makefile`
@@ -51,6 +53,9 @@ Apart from this `README.md`, every file is exactly as extracted:
   `symtab.c`, `table.c`, `trim.c`, `zalloc.c`
 - Example grammar: `sample.gr`
 - The original archives: `burg.shar.gz` and `burg.shar`
+
+Added since: this `README.md`, `.gitignore`, and the `misc/` directory
+described below.
 
 ## Building
 
@@ -69,3 +74,25 @@ make YACC='bison -y'
 ```
 
 Add `-DNOLEX` to `CFLAGS` to build without lexicographic (`-=`) costs.
+
+## The misc directory
+
+`misc/` holds a second, larger example that is not part of the original
+distribution: a small instruction selector for Alpha-style assembly.
+
+- `alpha-isel.gr`: the grammar and its driver. It reads assignment
+  statements as parenthesized prefix trees on standard input and prints
+  the instructions selected for each. Its header comment describes the
+  input syntax.
+- `sample.in`, `sample.out`: example statements and the expected output.
+- `Makefile`: builds the selector with `../burg` and checks it against
+  the sample.
+
+```sh
+make burg          # in this directory
+cd misc && make    # build alpha-isel and run its check
+echo '(ass r9 (add (mul r10 4) (rel r11 16)))' | ./alpha-isel
+```
+
+Compiling `alpha-isel.c` with `-DDEBUG` also prints each matched rule as a
+comment in the output.
