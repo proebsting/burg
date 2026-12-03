@@ -40,6 +40,7 @@ static void doPlankLabel ARGS((Operator));
 static void doPlankLabelSafely ARGS((Operator));
 static void doPlankLabelMacrosSafely ARGS((Operator));
 static void makePlankState ARGS((void));
+static void unmatchable ARGS((Operator));
 
 static Plank
 newPlank()
@@ -687,6 +688,18 @@ doPlankLabel(op) Operator op;
 	}
 }
 
+/*
+ * A binary operator with an operand position for which no state exists
+ * can never be matched.  checkDerivations() should reject such grammars
+ * long before this point; this is the last line of defense.
+ */
+static void
+unmatchable(op) Operator op;
+{
+	fprintf(stderr, "ERROR: operator \"%s\" can never be matched: no tree can be derived for one of its operands\n", op->name);
+	exit(1);
+}
+
 static void
 doPlankLabelMacrosSafely(op) Operator op;
 {
@@ -742,14 +755,14 @@ doPlankLabelMacrosSafely(op) Operator op;
 		im1 = op->table->dimen[1]->pmap;
 		if (!im0 && !im1) {
 			Item_Set *ts = transLval(op->table, 1, 1);
-			assert(0);
+			unmatchable(op);
 			if (*ts) {
 				fprintf(outfile, "\t\treturn %d;\n", (*ts)->newNum+1);
 			} else {
 				fprintf(outfile, "\t\treturn %d;\n", 0);
 			}
 		} else if (!im0) {
-			assert(0);
+			unmatchable(op);
 			if (im1->exceptions) {
 				List es = im1->exceptions;
 				fprintf(outfile, "\t\tswitch (r) {\n");
@@ -763,7 +776,7 @@ doPlankLabelMacrosSafely(op) Operator op;
 				im1->values->plank->name, im1->values->fieldname, im1->offset);
 			fprintf(outfile, "\t\tbreak;\n");
 		} else if (!im1) {
-			assert(0);
+			unmatchable(op);
 			if (im0->exceptions) {
 				List es = im0->exceptions;
 				fprintf(outfile, "\t\tswitch (l) {\n");

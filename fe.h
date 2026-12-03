@@ -62,6 +62,7 @@ extern StrTable newStrTable ARGS((void));
 extern StrTableElement addString ARGS((StrTable, char *, int, int *));
 
 extern void doSpec ARGS((List, List));
+extern void checkDerivations ARGS((void));
 extern Arity newArity ARGS((int, List));
 extern Binding newBinding ARGS((char *, int));
 extern PatternAST newPatternAST ARGS((char *, List));

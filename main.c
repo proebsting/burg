@@ -128,6 +128,8 @@ main(argc, argv) int argc; char **argv;
 		exit(1);
 	}
 
+	checkDerivations();
+
 	findChainRules();
 	findAllPairs();
 	doGrammarNts();

@@ -249,6 +249,69 @@ doStart(name) char *name;
 	}
 }
 
+/*
+ * Reject grammars with non-terminals that cannot derive any tree.  A
+ * non-terminal derives a tree only if one of its rules bottoms out in
+ * leaf operators; e.g., "reg: ADD(reg,reg)" alone derives nothing.
+ * Rules mentioning such a non-terminal can never match, and the table
+ * generator is not prepared for operators without any states.
+ */
+void
+checkDerivations()
+{
+	char *derives;
+	int changed;
+	int errors = 0;
+	int n;
+	List l;
+
+	derives = (char *) zalloc(max_nonterminal);
+	do {
+		changed = 0;
+		for (l = rules; l; l = l->next) {
+			Rule r = (Rule) l->x;
+			int i;
+			int arity;
+
+			if (derives[r->lhs->num]) {
+				continue;
+			}
+			arity = r->pat->op ? r->pat->op->arity : 1;
+			for (i = 0; i < arity; i++) {
+				if (!derives[r->pat->children[i]->num]) {
+					break;
+				}
+			}
+			if (i == arity) {
+				derives[r->lhs->num] = 1;
+				changed = 1;
+			}
+		}
+	} while (changed);
+
+	/*
+	 * Only user non-terminals are reported: a non-terminal invented for
+	 * a nested pattern fails only if a user non-terminal within it does.
+	 * Numbers follow order of first appearance; the list is reversed.
+	 */
+	for (n = 1; n < last_user_nonterminal; n++) {
+		if (derives[n]) {
+			continue;
+		}
+		for (l = nonterminals; l; l = l->next) {
+			NonTerminal nt = (NonTerminal) l->x;
+			if (nt->num == n) {
+				fprintf(stderr, "ERROR: non-terminal \"%s\" cannot derive any tree (none of its rules bottoms out in leaf operators)\n", nt->name);
+				errors++;
+			}
+		}
+	}
+	if (errors) {
+		exit(1);
+	}
+	zfree(derives);
+}
+
 void
 doGrammarNts()
 {
