@@ -1,6 +1,7 @@
 char rcsid_fe[] = "$Id: fe.c,v 4.7 1995/09/13 23:44:18 todd Exp $";
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "b.h"
 #include "fe.h"
@@ -12,17 +13,18 @@ static int arity;
 List	ruleASTs;
 List	grammarNts;
 
-static void doBinding ARGS((Binding));
-static void doDecl ARGS((Arity));
-static NonTerminal lookup ARGS((Pattern));
-static NonTerminal normalize ARGS((PatternAST, NonTerminal, Pattern *));
-static void doEnterNonTerm ARGS((RuleAST));
-static void doRule ARGS((RuleAST));
-static void doTable ARGS((Operator));
+static void doBinding(void *);
+static void doDecl(void *);
+static NonTerminal lookup(Pattern);
+static NonTerminal normalize(PatternAST, NonTerminal, Pattern *);
+static void doEnterNonTerm(void *);
+static void doRule(void *);
+static void doTable(void *);
 
 static void
-doBinding(b) Binding b;
+doBinding(void *x)
 {
+	Binding b = x;
 	int new;
 	Symbol s;
 
@@ -39,13 +41,14 @@ doBinding(b) Binding b;
 }
 
 static void
-doDecl(a) Arity a;
+doDecl(void *x)
 {
+	Arity a = x;
 	if (!a) {
 		return;
 	}
 	arity = a->arity;
-	foreachList((ListFn) doBinding, a->bindings);
+	foreachList(doBinding, a->bindings);
 }
 
 
@@ -53,10 +56,8 @@ static List xpatterns;
 static int tcount;
 
 static NonTerminal
-lookup(p) Pattern p;
+lookup(Pattern p)
 {
-	char buf[10];
-	char *s;
 	List l;
 	NonTerminal n;
 	DeltaCost dummy;
@@ -69,10 +70,7 @@ lookup(p) Pattern p;
 			return x->normalizer;
 		}
 	}
-	sprintf(buf, "n%%%d", tcount++);
-	s = (char *) zalloc(strlen(buf)+1);
-	strcpy(s, buf);
-	n = newNonTerminal(s);
+	n = newNonTerminal(zprintf("n%%%d", tcount++));
 	p->normalizer = n;
 	xpatterns = newList(p, xpatterns);
 	ZEROCOST(dummy);
@@ -81,7 +79,7 @@ lookup(p) Pattern p;
 }
 
 static NonTerminal
-normalize(ast, nt, patt) PatternAST ast; NonTerminal nt; Pattern *patt;
+normalize(PatternAST ast, NonTerminal nt, Pattern *patt)
 {
 	Symbol s;
 	int new;
@@ -156,8 +154,9 @@ normalize(ast, nt, patt) PatternAST ast; NonTerminal nt; Pattern *patt;
 }
 
 static void
-doEnterNonTerm(ast) RuleAST ast;
+doEnterNonTerm(void *x)
 {
+	RuleAST ast = x;
 	int new;
 	Symbol s;
 	DeltaCost delta;
@@ -195,8 +194,9 @@ doEnterNonTerm(ast) RuleAST ast;
 }
 
 static void
-doRule(ast) RuleAST ast;
+doRule(void *x)
 {
+	RuleAST ast = x;
 	Pattern pat;
 
 	(void) normalize(ast->pat, ast->rule->lhs, &pat);
@@ -204,30 +204,31 @@ doRule(ast) RuleAST ast;
 }
 
 static void
-doTable(op) Operator op;
+doTable(void *x)
 {
+	Operator op = x;
 	op->table = newTable(op);
 }
 
 void 
-doSpec(decls, rules) List decls; List rules;
+doSpec(List decls, List asts)
 {
-	foreachList((ListFn) doDecl, decls);
-	debug(debugTables, foreachList((ListFn) dumpOperator_l, operators));
+	foreachList(doDecl, decls);
+	debug(debugTables, foreachList(dumpOperator_l, operators));
 
-	ruleASTs = rules;
-	reveachList((ListFn) doEnterNonTerm, rules);
+	ruleASTs = asts;
+	reveachList(doEnterNonTerm, asts);
 
 	last_user_nonterminal = max_nonterminal;
 
-	reveachList((ListFn) doRule, rules);
-	debug(debugTables, foreachList((ListFn) dumpRule, rules));
+	reveachList(doRule, asts);
+	debug(debugTables, dumpRuleList(rules));
 
-	foreachList((ListFn) doTable, operators);
+	foreachList(doTable, operators);
 }
 
 void
-doStart(name) char *name;
+doStart(char *name)
 {
 	Symbol s;
 	int new;
@@ -257,7 +258,7 @@ doStart(name) char *name;
  * generator is not prepared for operators without any states.
  */
 void
-checkDerivations()
+checkDerivations(void)
 {
 	char *derives;
 	int changed;
@@ -313,7 +314,7 @@ checkDerivations()
 }
 
 void
-doGrammarNts()
+doGrammarNts(void)
 {
 	List l;
 	int new;
@@ -336,7 +337,7 @@ doGrammarNts()
 }
 
 void
-doGram(nts) List nts;
+doGram(List nts)
 {
 	if (grammarNts) {
 		yyerror1("Redeclaration of %%gram\n");
@@ -346,7 +347,7 @@ doGram(nts) List nts;
 }
 
 Arity 
-newArity(ar, b) int ar; List b;
+newArity(int ar, List b)
 {
 	Arity a = (Arity) zalloc(sizeof(struct arity));
 	a->arity = ar;
@@ -355,7 +356,7 @@ newArity(ar, b) int ar; List b;
 }
 
 Binding 
-newBinding(name, opnum) char *name; int opnum;
+newBinding(char *name, int opnum)
 {
 	Binding b = (Binding) zalloc(sizeof(struct binding));
 	if (opnum == 0) {
@@ -369,7 +370,7 @@ newBinding(name, opnum) char *name; int opnum;
 }
 
 PatternAST
-newPatternAST(op, children) char *op; List children;
+newPatternAST(char *op, List children)
 {
 	PatternAST p = (PatternAST) zalloc(sizeof(struct patternAST));
 	p->op = op;
@@ -380,7 +381,7 @@ newPatternAST(op, children) char *op; List children;
 int max_ruleAST;
 
 RuleAST
-newRuleAST(lhs, pat, erulenum, cost) char *lhs; PatternAST pat; int erulenum; IntList cost;
+newRuleAST(char *lhs, PatternAST pat, int erulenum, IntList cost)
 {
 	RuleAST p = (RuleAST) zalloc(sizeof(struct ruleAST));
 	p->lhs = lhs;
@@ -397,13 +398,13 @@ newRuleAST(lhs, pat, erulenum, cost) char *lhs; PatternAST pat; int erulenum; In
 }
 
 void
-dumpBinding(b) Binding b;
+dumpBinding(Binding b)
 {
 	printf("%s=%d ", b->name, b->opnum);
 }
 
 void
-dumpArity(a) Arity a;
+dumpArity(Arity a)
 {
 	List l;
 
@@ -416,7 +417,7 @@ dumpArity(a) Arity a;
 }
 
 void
-dumpPatternAST(p) PatternAST p;
+dumpPatternAST(PatternAST p)
 {
 	List l;
 
@@ -435,7 +436,7 @@ dumpPatternAST(p) PatternAST p;
 }
 
 void
-dumpRuleAST(p) RuleAST p;
+dumpRuleAST(RuleAST p)
 {
 	printf("%s : ", p->lhs);
 	dumpPatternAST(p->pat);
@@ -443,7 +444,7 @@ dumpRuleAST(p) RuleAST p;
 }
 
 void
-dumpDecls(decls) List decls;
+dumpDecls(List decls)
 {
 	List l;
 
@@ -454,7 +455,7 @@ dumpDecls(decls) List decls;
 }
 
 void
-dumpRules(rules) List rules;
+dumpRules(List rules)
 {
 	List l;
 

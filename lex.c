@@ -2,6 +2,7 @@ char rcsid_lex[] = "$Id: lex.c,v 4.3 1995/09/13 23:44:52 todd Exp $";
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "b.h"
 #include "fe.h"
@@ -11,17 +12,17 @@ static char buf[BUFSIZ];
 
 static int yyline = 1;
 
-typedef int (*ReadFn) ARGS((void));
+typedef int (*ReadFn)(void);
 
-static char *StrCopy ARGS((char *));
-static int code_get ARGS((void));
-static int simple_get ARGS((void));
-static void ReadCharString ARGS((ReadFn, int));
-static void ReadCodeBlock ARGS((void));
-static void ReadOldComment ARGS((ReadFn));
+static char *StrCopy(char *);
+static int code_get(void);
+static int simple_get(void);
+static void ReadCharString(ReadFn, int);
+static void ReadCodeBlock(void);
+static void ReadOldComment(ReadFn);
 
 static char *
-StrCopy(s) char *s;
+StrCopy(char *s)
 {
 	char *t = (char *)zalloc(strlen(s) + 1);
 	strcpy(t,s);
@@ -29,7 +30,7 @@ StrCopy(s) char *s;
 }
 
 static int
-simple_get()
+simple_get(void)
 {
 	int ch;
 	if ((ch = getchar()) == '\n') {
@@ -39,7 +40,7 @@ simple_get()
 }
 
 static int
-code_get()
+code_get(void)
 {
 	int ch;
 	if ((ch = getchar()) == '\n') {
@@ -52,14 +53,14 @@ code_get()
 }
 
 void
-yypurge()
+yypurge(void)
 {
 	while (code_get() != EOF) ;
 }
 
 
 static void
-ReadCharString(rdfn, which) ReadFn rdfn; int which;
+ReadCharString(ReadFn rdfn, int which)
 {
 	int ch;
 	int backslash = 0;
@@ -81,7 +82,7 @@ ReadCharString(rdfn, which) ReadFn rdfn; int which;
 }
 
 static void
-ReadOldComment(rdfn) ReadFn rdfn;
+ReadOldComment(ReadFn rdfn)
 {
 	/* will not work for comments delimiter in string */
 
@@ -104,7 +105,7 @@ ReadOldComment(rdfn) ReadFn rdfn;
 }
 
 static void
-ReadCodeBlock()
+ReadCodeBlock(void)
 {
 	int ch;
 	int firstline = yyline;
@@ -141,13 +142,13 @@ ReadCodeBlock()
 
 static int done;
 void
-yyfinished()
+yyfinished(void)
 {
 	done = 1;
 }
 
 int
-yylex()
+yylex(void)
 {
 	int ch;
 	char *ptr = buf;
@@ -246,13 +247,13 @@ yylex()
 }
 
 void
-yyerror1(str) char *str;
+yyerror1(const char *str)
 {
 	fprintf(stderr, "line %d: %s", yyline, str);
 }
 
 void
-yyerror(str) char *str;
+yyerror(const char *str)
 {
 	yyerror1(str);
 	fprintf(stderr, "\n");

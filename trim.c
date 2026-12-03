@@ -9,12 +9,12 @@ Relation *allpairs;
 int trimflag = 0;
 int debugTrim = 0;
 
-static void siblings ARGS((int, int));
-static void findAllNexts ARGS((void));
-static Relation *newAllPairs ARGS((void));
+static void siblings(int, int);
+static void findAllNexts(void);
+static Relation *newAllPairs(void);
 
 static void
-siblings(i, j) int i; int j;
+siblings(int i, int j)
 {
 	int k;
 	List pl;
@@ -218,7 +218,7 @@ siblings(i, j) int i; int j;
 }
 
 static void
-findAllNexts()
+findAllNexts(void)
 {
 	int i,j;
 	int last;
@@ -246,7 +246,7 @@ findAllNexts()
 }
 
 static Relation *
-newAllPairs()
+newAllPairs(void)
 {
 	int i;
 	Relation *rv;
@@ -259,7 +259,7 @@ newAllPairs()
 }
 
 void
-findAllPairs()
+findAllPairs(void)
 {
 	List pl;
 	int changes;
@@ -312,7 +312,7 @@ findAllPairs()
 }
 
 void
-trim(t) Item_Set t;
+trim(Item_Set t)
 {
 	int m,n;
 	static short *vec = 0;
@@ -392,13 +392,13 @@ trim(t) Item_Set t;
 }
 
 void
-dumpRelation(r) Relation r;
+dumpRelation(Relation r)
 {
 	printf("{ %d %ld %d %ld }", r->rule->erulenum, (long) r->chain, r->sibFlag, (long) r->sibling);
 }
 
 void
-dumpAllPairs()
+dumpAllPairs(void)
 {
 	int i,j;
 

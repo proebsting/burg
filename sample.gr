@@ -1,5 +1,6 @@
 %{
 #include <stdio.h>
+#include <stdlib.h>
 
 typedef struct node *NODEPTR_TYPE;
 
@@ -35,31 +36,27 @@ reg:  Assign(addr,reg)        = 7 (1);
 #define Mul 5
 #define Plus 6
 
-#ifdef __STDC__
-#define ARGS(x) x
-#else
-#define ARGS(x) ()
-#endif
+static NODEPTR_TYPE buildtree(int, NODEPTR_TYPE, NODEPTR_TYPE);
+static void printcover(NODEPTR_TYPE, int, int);
+static void printtree(NODEPTR_TYPE);
+static int treecost(NODEPTR_TYPE, int, int);
+static void printMatches(NODEPTR_TYPE);
 
-NODEPTR_TYPE buildtree ARGS((int, NODEPTR_TYPE, NODEPTR_TYPE));
-void printcover ARGS((NODEPTR_TYPE, int, int));
-void printtree ARGS((NODEPTR_TYPE));
-int treecost ARGS((NODEPTR_TYPE, int, int));
-void printMatches ARGS((NODEPTR_TYPE));
-int main ARGS((void));
-
-NODEPTR_TYPE buildtree(op, left, right) int op; NODEPTR_TYPE left; NODEPTR_TYPE right; {
+static NODEPTR_TYPE buildtree(int op, NODEPTR_TYPE left, NODEPTR_TYPE right) {
 	NODEPTR_TYPE p;
-	extern void *malloc ARGS((unsigned));
 
-	p = (NODEPTR_TYPE) malloc(sizeof *p);
+	p = malloc(sizeof *p);
+	if (p == NULL) {
+		fprintf(stderr, "out of memory\n");
+		exit(1);
+	}
 	p->op = op;
 	p->left = left;
 	p->right = right;
 	return p;
 }
 
-void printcover(p, goalnt, indent) NODEPTR_TYPE p; int goalnt; int indent; {
+static void printcover(NODEPTR_TYPE p, int goalnt, int indent) {
 	int eruleno = burm_rule(STATE_LABEL(p), goalnt);
 	short *nts = burm_nts[eruleno];
 	NODEPTR_TYPE kids[10];
@@ -77,7 +74,7 @@ void printcover(p, goalnt, indent) NODEPTR_TYPE p; int goalnt; int indent; {
 		printcover(kids[i], nts[i], indent+1);
 }
 
-void printtree(p) NODEPTR_TYPE p; {
+static void printtree(NODEPTR_TYPE p) {
 	int op = burm_op_label(p);
 
 	printf("%s", burm_opname[op]);
@@ -99,7 +96,7 @@ void printtree(p) NODEPTR_TYPE p; {
 	}
 }
 
-int treecost(p, goalnt, costindex) NODEPTR_TYPE p; int goalnt; int costindex; {
+static int treecost(NODEPTR_TYPE p, int goalnt, int costindex) {
 	int eruleno = burm_rule(STATE_LABEL(p), goalnt);
 	int cost = burm_cost[eruleno][costindex], i;
 	short *nts = burm_nts[eruleno];
@@ -111,11 +108,11 @@ int treecost(p, goalnt, costindex) NODEPTR_TYPE p; int goalnt; int costindex; {
 	return cost;
 }
 
-void printMatches(p) NODEPTR_TYPE p; {
+static void printMatches(NODEPTR_TYPE p) {
 	int nt;
 	int eruleno;
 
-	printf("Node 0x%lx= ", (unsigned long)p);
+	printf("Node %p= ", (void *) p);
 	printtree(p);
 	printf(" matched rules:\n");
 	for (nt = 1; burm_ntname[nt] != (char*)NULL; nt++)
@@ -123,7 +120,7 @@ void printMatches(p) NODEPTR_TYPE p; {
 			printf("\t%s\n", burm_string[eruleno]);
 }
 
-main() {
+int main(void) {
 	NODEPTR_TYPE p;
 
 	p = buildtree(Assign,

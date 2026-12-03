@@ -1,7 +1,7 @@
 char rcsid_operator[] = "$Id: operator.c,v 4.3 1992/01/07 17:32:57 todd Exp $";
 
-#include "b.h"
 #include <stdio.h>
+#include "b.h"
 
 int max_arity = -1;
 
@@ -9,7 +9,7 @@ List operators;
 List leaves;
 
 Operator
-newOperator(name, num, arity) char *name; OperatorNum num; ArityNum arity;
+newOperator(char *name, OperatorNum num, ArityNum arity)
 {
 	Operator op;
 
@@ -26,13 +26,13 @@ newOperator(name, num, arity) char *name; OperatorNum num; ArityNum arity;
 }
 
 void
-dumpOperator_s(op) Operator op;
+dumpOperator_s(Operator op)
 {
 	printf("Op: %s(%d)=%d\n", op->name, op->arity, op->num);
 }
 
 void
-dumpOperator(op, full) Operator op; int full;
+dumpOperator(Operator op, int full)
 {
 	dumpOperator_s(op);
 	if (full) {
@@ -41,8 +41,9 @@ dumpOperator(op, full) Operator op; int full;
 }
 
 void
-dumpOperator_l(op) Operator op;
+dumpOperator_l(void *x)
 {
+	Operator op = x;
 	dumpOperator(op, 1);
 }
 

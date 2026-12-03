@@ -1,6 +1,7 @@
 char rcsid_plank[] = "$Id: plank.c,v 4.13 1995/09/13 23:45:17 todd Exp todd $";
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "b.h"
 #include "fe.h"
@@ -14,50 +15,45 @@ static struct stateMapTable smt;
 int exceptionTolerance = 0;
 static int plankSize = 32;
 
-static Plank newPlank ARGS((void));
-static PlankMap newPlankMap ARGS((int));
-static StateMap newStateMap ARGS((void));
-static Exception newException ARGS((int, int));
-static void enterStateMap ARGS((PlankMap, short *, int, int *));
-static List assemblePlanks ARGS((void));
-static void assignRules ARGS((RuleAST));
-static int stateCompare ARGS((Item_Set *, Item_Set *));
-static int ruleCompare ARGS((RuleAST *, RuleAST *));
-static void renumber ARGS((void));
-static short * newVector ARGS((void));
-static int width ARGS((int));
-static PlankMap mapToPmap ARGS((Dimension));
-static void doDimPmaps ARGS((Operator));
-static void doNonTermPmaps ARGS((NonTerminal));
-static void makePmaps ARGS((void));
-static void outPlank ARGS((Plank));
-static void purgePlanks ARGS((List));
-static void inToEx ARGS((void));
-static void makePlankRuleMacros ARGS((void));
-static void makePlankRule ARGS((void));
-static void exceptionSwitch ARGS((List, char *, char *, char *, int, char *));
-static void doPlankLabel ARGS((Operator));
-static void doPlankLabelSafely ARGS((Operator));
-static void doPlankLabelMacrosSafely ARGS((Operator));
-static void makePlankState ARGS((void));
-static void unmatchable ARGS((Operator));
+static Plank newPlank(void);
+static PlankMap newPlankMap(int);
+static StateMap newStateMap(void);
+static Exception newException(int, int);
+static void enterStateMap(PlankMap, short *, int, int *);
+static List assemblePlanks(void);
+static void assignRules(void *);
+static int stateCompare(const void *, const void *);
+static int ruleCompare(const void *, const void *);
+static void renumber(void);
+static short * newVector(void);
+static int width(int);
+static PlankMap mapToPmap(Dimension);
+static void doDimPmaps(void *);
+static void doNonTermPmaps(void *);
+static void makePmaps(void);
+static void outPlank(Plank);
+static void purgePlanks(List);
+static void inToEx(void);
+static void makePlankRuleMacros(void);
+static void makePlankRule(void);
+static void doPlankLabelSafely(void *);
+static void doPlankLabelMacrosSafely(void *);
+static void makePlankState(void);
+static void unmatchable(Operator);
 
 static Plank
-newPlank()
+newPlank(void)
 {
 	Plank p;
-	char buf[50];
 	static int num = 0;
 
 	p = (Plank) zalloc(sizeof(struct plank));
-	sprintf(buf, "%s_plank_%d", prefix, num++);
-	p->name = (char *) zalloc(strlen(buf)+1);
-	strcpy(p->name, buf);
+	p->name = zprintf("%s_plank_%d", prefix, num++);
 	return p;
 }
 
 static PlankMap
-newPlankMap(offset) int offset;
+newPlankMap(int offset)
 {
 	PlankMap im;
 
@@ -67,22 +63,19 @@ newPlankMap(offset) int offset;
 }
 
 static StateMap
-newStateMap()
+newStateMap(void)
 {
-	char buf[50];
 	static int num = 0;
 
 	StateMap sm;
 
 	sm = (StateMap) zalloc(sizeof(struct stateMap));
-	sprintf(buf, "f%d", num++);
-	sm->fieldname = (char *) zalloc(strlen(buf)+1);
-	strcpy(sm->fieldname, buf);
+	sm->fieldname = zprintf("f%d", num++);
 	return sm;
 }
 
 static Exception
-newException(index, value) int index; int value;
+newException(int index, int value)
 {
 	Exception e;
 
@@ -93,7 +86,7 @@ newException(index, value) int index; int value;
 }
 
 static void
-enterStateMap(im, v, width, new) PlankMap im; short * v; int width; int *new;
+enterStateMap(PlankMap im, short * v, int width, int *new)
 {
 	int i;
 	StateMap sm;
@@ -146,7 +139,7 @@ enterStateMap(im, v, width, new) PlankMap im; short * v; int width; int *new;
 }
 
 static List
-assemblePlanks()
+assemblePlanks(void)
 {
 	List planks = 0;
 	Plank pl;
@@ -179,25 +172,32 @@ RuleAST *sortedRules;
 static int count;
 
 static void
-assignRules(ast) RuleAST ast;
+assignRules(void *x)
 {
+	RuleAST ast = x;
 	sortedRules[count++] = ast;
 }
 
 static int
-stateCompare(s, t) Item_Set *s; Item_Set *t;
+stateCompare(const void *a, const void *b)
 {
+	const Item_Set *s = a;
+	const Item_Set *t = b;
+
 	return strcmp((*s)->op->name, (*t)->op->name);
 }
 
 static int
-ruleCompare(s, t) RuleAST *s; RuleAST *t;
+ruleCompare(const void *a, const void *b)
 {
+	const RuleAST *s = a;
+	const RuleAST *t = b;
+
 	return strcmp((*s)->lhs, (*t)->lhs);
 }
 
 void
-dumpSortedStates()
+dumpSortedStates(void)
 {
 	int i;
 	
@@ -209,7 +209,7 @@ dumpSortedStates()
 }
 
 void
-dumpSortedRules()
+dumpSortedRules(void)
 {
 	int i;
 	
@@ -221,7 +221,7 @@ dumpSortedRules()
 }
 
 static void
-renumber()
+renumber(void)
 {
 	int i;
 	Operator previousOp;
@@ -245,7 +245,7 @@ renumber()
 
 	sortedRules = (RuleAST*) zalloc(max_ruleAST * sizeof(RuleAST));
 	count = 0;
-	foreachList((ListFn) assignRules, ruleASTs);
+	foreachList(assignRules, ruleASTs);
 	qsort(sortedRules, max_ruleAST, sizeof(RuleAST), ruleCompare);
 	previousLHS = 0;
 	base_counter = 0;
@@ -263,7 +263,7 @@ renumber()
 }
 
 static short *
-newVector()
+newVector(void)
 {
 	short *p;
 	p = (short *) zalloc(globalMap->count* sizeof(short));
@@ -271,7 +271,7 @@ newVector()
 }
 
 static int
-width(v) int v;
+width(int v)
 {
 	int c;
 
@@ -283,7 +283,7 @@ width(v) int v;
 }
 
 static PlankMap
-mapToPmap(d) Dimension d;
+mapToPmap(Dimension d)
 {
 	PlankMap im;
 	short *v;
@@ -310,8 +310,9 @@ mapToPmap(d) Dimension d;
 }
 
 static void
-doDimPmaps(op) Operator op;
+doDimPmaps(void *x)
 {
+	Operator op = x;
 	int i, j;
 	Dimension d;
 	short *v;
@@ -429,8 +430,9 @@ doDimPmaps(op) Operator op;
 static NonTerminal *ntVector;
 
 static void
-doNonTermPmaps(n) NonTerminal n;
+doNonTermPmaps(void *x)
 {
+	NonTerminal n = x;
 	short *v;
 	PlankMap im;
 	int new;
@@ -461,15 +463,15 @@ doNonTermPmaps(n) NonTerminal n;
 }
 
 static void
-makePmaps()
+makePmaps(void)
 {
-	foreachList((ListFn) doDimPmaps, operators);
+	foreachList(doDimPmaps, operators);
 	ntVector = (NonTerminal*) zalloc((max_nonterminal) * sizeof(NonTerminal));
-	foreachList((ListFn) doNonTermPmaps, nonterminals);
+	foreachList(doNonTermPmaps, nonterminals);
 }
 
 static void
-outPlank(p) Plank p;
+outPlank(Plank p)
 {
 	List f;
 	int i;
@@ -496,7 +498,7 @@ outPlank(p) Plank p;
 }
 
 static void
-purgePlanks(planks) List planks;
+purgePlanks(List planks)
 {
 	List p;
 
@@ -507,7 +509,7 @@ purgePlanks(planks) List planks;
 }
 
 static void
-inToEx()
+inToEx(void)
 {
 	int i;
 	int counter;
@@ -539,7 +541,7 @@ inToEx()
 }
 
 static void
-makePlankRuleMacros()
+makePlankRuleMacros(void)
 {
 	int i;
 
@@ -573,17 +575,14 @@ makePlankRuleMacros()
 }
 
 static void
-makePlankRule()
+makePlankRule(void)
 {
 	int i;
 
 	makePlankRuleMacros();
 
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "int %s_rule(int state, int goalnt);\n", prefix);
 	fprintf(outfile, "int %s_rule(int state, int goalnt) {\n", prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "int %s_rule(state, goalnt) int state; int goalnt; {\n", prefix);
-	fprintf(outfile, "#endif\n");
 
 	fprintf(outfile, 
 	"\t%s_assert(state >= 0 && state < %d, %s_PANIC(\"Bad state %%d passed to %s_rule\\n\", state));\n",
@@ -602,107 +601,22 @@ makePlankRule()
 	fprintf(outfile, "}\n");
 }
 
-static void
-exceptionSwitch(es, sw, pre, post, offset, def) List es; char *sw; char *pre; char *post; int offset; char *def;
-{
-	if (es) {
-		fprintf(outfile, "\t\tswitch (%s) {\n", sw);
-		for (; es; es = es->next) {
-			Exception e = (Exception) es->x;
-			fprintf(outfile, "\t\tcase %d: %s %d; %s\n", e->index, pre, e->value+offset, post);
-		}
-		if (def) {
-			fprintf(outfile, "\t\tdefault: %s;\n", def);
-		}
-		fprintf(outfile, "\t\t}\n");
-	} else {
-		if (def) {
-			fprintf(outfile, "\t\t%s;\n", def);
-		}
-	}
-}
-
-static void
-doPlankLabel(op) Operator op;
-{
-	PlankMap im0;
-	PlankMap im1;
-	char buf[100];
-
-	fprintf(outfile, "\tcase %d:\n", op->num);
-	switch (op->arity) {
-	case 0:
-		fprintf(outfile, "\t\treturn %d;\n", op->table->transition[0]->newNum);
-		break;
-	case 1:
-		im0 = op->table->dimen[0]->pmap;
-		if (im0) {
-			exceptionSwitch(im0->exceptions, "l", "return ", "", im0->offset, 0);
-			fprintf(outfile, "\t\treturn %s[l].%s + %d;\n", 
-				im0->values->plank->name, im0->values->fieldname, im0->offset);
-		} else {
-			Item_Set *ts = transLval(op->table, 1, 0);
-			if (*ts) {
-				fprintf(outfile, "\t\treturn %d;\n", (*ts)->newNum);
-			} else {
-				fprintf(outfile, "\t\treturn %d;\n", ERROR_VAL);
-			}
-		}
-		break;
-	case 2:
-		im0 = op->table->dimen[0]->pmap;
-		im1 = op->table->dimen[1]->pmap;
-		if (!im0 && !im1) {
-			Item_Set *ts = transLval(op->table, 1, 1);
-			if (*ts) {
-				fprintf(outfile, "\t\treturn %d;\n", (*ts)->newNum);
-			} else {
-				fprintf(outfile, "\t\treturn %d;\n", ERROR_VAL);
-			}
-		} else if (!im0) {
-			exceptionSwitch(im1->exceptions, "r", "return ", "", im1->offset, 0);
-			fprintf(outfile, "\t\treturn %s[r].%s + %d;\n", 
-				im1->values->plank->name, im1->values->fieldname, im1->offset);
-		} else if (!im1) {
-			exceptionSwitch(im0->exceptions, "l", "return ", "", im0->offset, 0);
-			fprintf(outfile, "\t\treturn %s[l].%s + %d;\n", 
-				im0->values->plank->name, im0->values->fieldname, im0->offset);
-		} else {
-			assert(im0->offset == 0);
-			assert(im1->offset == 0);
-			sprintf(buf, "l = %s[l].%s",
-				im0->values->plank->name, im0->values->fieldname);
-			exceptionSwitch(im0->exceptions, "l", "l =", "break;", 0, buf);
-			sprintf(buf, "r = %s[r].%s",
-				im1->values->plank->name, im1->values->fieldname);
-			exceptionSwitch(im1->exceptions, "r", "r =", "break;", 0, buf);
-
-			fprintf(outfile, "\t\treturn %s_%s_transition[l][r] + %d;\n", 
-				prefix,
-				op->name,
-				op->baseNum);
-		}
-		break;
-	default:
-		assert(0);
-	}
-}
-
 /*
  * A binary operator with an operand position for which no state exists
  * can never be matched.  checkDerivations() should reject such grammars
  * long before this point; this is the last line of defense.
  */
 static void
-unmatchable(op) Operator op;
+unmatchable(Operator op)
 {
 	fprintf(stderr, "ERROR: operator \"%s\" can never be matched: no tree can be derived for one of its operands\n", op->name);
 	exit(1);
 }
 
 static void
-doPlankLabelMacrosSafely(op) Operator op;
+doPlankLabelMacrosSafely(void *x)
 {
+	Operator op = x;
 	PlankMap im0;
 	PlankMap im1;
 
@@ -832,8 +746,9 @@ doPlankLabelMacrosSafely(op) Operator op;
 	}
 }
 static void
-doPlankLabelSafely(op) Operator op;
+doPlankLabelSafely(void *x)
 {
+	Operator op = x;
 	fprintf(outfile, "\tcase %d:\n", op->num);
 	switch (op->arity) {
 	case -1:
@@ -854,39 +769,35 @@ doPlankLabelSafely(op) Operator op;
 }
 
 static void
-makePlankState()
+makePlankState(void)
 {
+	const char *params = "";
+
 	fprintf(outfile, "\n");
 	fprintf(outfile, "int %s_TEMP;\n", prefix);
-	foreachList((ListFn) doPlankLabelMacrosSafely, operators);
+	foreachList(doPlankLabelMacrosSafely, operators);
 	fprintf(outfile, "\n");
 
-	fprintf(outfile, "#ifdef __STDC__\n");
 	switch (max_arity) {
 	case -1:
 		fprintf(stderr, "ERROR: no terminals in grammar.\n");
 		exit(1);
 	case 0:
-		fprintf(outfile, "int %s_state(int op) {\n", prefix);
-		fprintf(outfile, "#else\n");
-		fprintf(outfile, "int %s_state(op) int op; {\n", prefix);
+		params = "int op";
 		break;
 	case 1:
-		fprintf(outfile, "int %s_state(int op, int l) {\n", prefix);
-		fprintf(outfile, "#else\n");
-		fprintf(outfile, "int %s_state(op, l) int op; int l; {\n", prefix);
+		params = "int op, int l";
 		break;
 	case 2:
-		fprintf(outfile, "int %s_state(int op, int l, int r) {\n", prefix);
-		fprintf(outfile, "#else\n");
-		fprintf(outfile, "int %s_state(op, l, r) int op; int l; int r; {\n", prefix);
+		params = "int op, int l, int r";
 		break;
 	default:
 		assert(0);
 	}
-	fprintf(outfile, "#endif\n");
+	fprintf(outfile, "int %s_state(%s);\n", prefix, params);
+	fprintf(outfile, "int %s_state(%s) {\n", prefix, params);
 
-	fprintf(outfile, "\tregister int %s_TEMP;\n", prefix);
+	fprintf(outfile, "\tint %s_TEMP;\n", prefix);
 
 	fprintf(outfile, "#ifndef NDEBUG\n");
 
@@ -913,14 +824,14 @@ makePlankState()
 	fprintf(outfile, "\tswitch (op) {\n");
 	fprintf(outfile,"\tdefault: %s_PANIC(\"Unknown op %%d in %s_state\\n\", op); abort(); return 0;\n",
 		prefix, prefix);
-	foreachList((ListFn) doPlankLabelSafely, operators);
+	foreachList(doPlankLabelSafely, operators);
 	fprintf(outfile, "\t}\n");
 
 	fprintf(outfile, "}\n");
 }
 
 void
-makePlanks()
+makePlanks(void)
 {
 	List planks;
 	renumber();

@@ -1,0 +1,8 @@
+*.o
+*.dSYM/
+burg
+y.tab.c
+y.tab.h
+sample
+sample.c
+tmp

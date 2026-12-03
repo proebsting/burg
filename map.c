@@ -1,17 +1,19 @@
 char rcsid_map[] = "$Id: map.c,v 4.3 1995/09/13 23:45:44 todd Exp $";
 
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "b.h"
 #include "fe.h"
 
 Mapping globalMap;
 
-static void growMapping ARGS((Mapping));
-static int hash ARGS((Item_Set, int));
+static void growMapping(Mapping);
+static int hash(Item_Set, int);
 
 Mapping
-newMapping(size) int size;
+newMapping(int size)
 {
 	Mapping m;
 
@@ -29,7 +31,7 @@ newMapping(size) int size;
 }
 
 static void
-growMapping(m) Mapping m;
+growMapping(Mapping m)
 {
 	Item_Set *tmp;
 
@@ -41,12 +43,12 @@ growMapping(m) Mapping m;
 }
 
 static int
-hash(ts, mod) Item_Set ts; int mod;
+hash(Item_Set ts, int mod)
 {
-	register Item *p = ts->virgin;
-	register int v;
-	register Relevant r = ts->relevant;
-	register int nt;
+	Item *p = ts->virgin;
+	unsigned int v;
+	Relevant r = ts->relevant;
+	int nt;
 
 	if (!ts->op) {
 		return 0;
@@ -54,15 +56,15 @@ hash(ts, mod) Item_Set ts; int mod;
 
 	v = 0;
 	for (; (nt = *r) != 0; r++) {
-		v ^= ((int)p[nt].rule) + (PRINCIPLECOST(p[nt].delta)<<4);
+		v ^= (unsigned int) (uintptr_t) p[nt].rule + ((unsigned int) PRINCIPLECOST(p[nt].delta) << 4);
 	}
 	v >>= 4;
-	v &= (mod-1);
-	return v;
+	v &= (unsigned int) mod - 1;
+	return (int) v;
 }
 
 Item_Set
-encode(m, ts, new) Mapping m; Item_Set ts; int *new;
+encode(Mapping m, Item_Set ts, int *new)
 {
 	int h;
 	List l;
@@ -112,7 +114,7 @@ encode(m, ts, new) Mapping m; Item_Set ts; int *new;
 }
 
 Item_Set
-decode(m, t) Mapping m; ItemSetNum t;
+decode(Mapping m, ItemSetNum t)
 {
 	assert(m);
 	assert(t);
@@ -123,7 +125,7 @@ decode(m, t) Mapping m; ItemSetNum t;
 }
 
 void
-dumpMapping(m) Mapping m;
+dumpMapping(Mapping m)
 {
 	int i;
 

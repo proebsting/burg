@@ -1,6 +1,7 @@
 char rcsid_delta[] = "$Id: delta.c,v 4.6 1992/06/03 22:00:41 todd Exp $";
 
 #include <stdio.h>
+#include <stdlib.h>
 #include "b.h"
 #include "fe.h"
 
@@ -9,7 +10,7 @@ int lexical = 0;
 
 #ifndef NOLEX
 void
-ASSIGNCOST(l, r) DeltaPtr l; DeltaPtr r;
+ASSIGNCOST(DeltaPtr l, DeltaPtr r)
 {
 	int i;
 
@@ -23,7 +24,7 @@ ASSIGNCOST(l, r) DeltaPtr l; DeltaPtr r;
 }
 
 void
-ADDCOST(l, r) DeltaPtr l; DeltaPtr r;
+ADDCOST(DeltaPtr l, DeltaPtr r)
 {
 	int i;
 
@@ -37,7 +38,7 @@ ADDCOST(l, r) DeltaPtr l; DeltaPtr r;
 }
 
 void
-MINUSCOST(l, r) DeltaPtr l; DeltaPtr r;
+MINUSCOST(DeltaPtr l, DeltaPtr r)
 {
 	int i;
 
@@ -51,7 +52,7 @@ MINUSCOST(l, r) DeltaPtr l; DeltaPtr r;
 }
 
 void
-ZEROCOST(x) DeltaPtr x;
+ZEROCOST(DeltaPtr x)
 {
 	int i;
 
@@ -65,7 +66,7 @@ ZEROCOST(x) DeltaPtr x;
 }
 
 int
-LESSCOST(l, r) DeltaPtr l; DeltaPtr r;
+LESSCOST(DeltaPtr l, DeltaPtr r)
 {
 	int i;
 
@@ -84,7 +85,7 @@ LESSCOST(l, r) DeltaPtr l; DeltaPtr r;
 }
 
 int
-EQUALCOST(l, r) DeltaPtr l; DeltaPtr r;
+EQUALCOST(DeltaPtr l, DeltaPtr r)
 {
 	int i;
 
@@ -102,21 +103,20 @@ EQUALCOST(l, r) DeltaPtr l; DeltaPtr r;
 #endif /* NOLEX */
 
 void
-CHECKDIVERGE(c, its, nt, base) DeltaPtr c; Item_Set its; int nt; int base;
+CHECKDIVERGE(DeltaPtr c, Item_Set its, int nt, int base)
 {
-	int i;
-
 	if (prevent_divergence <= 0) {
 		return;
 	}
 	if (lexical) {
 #ifndef NOLEX
+		int i;
+
 		for (i = 0; i < DELTAWIDTH; i++) {
 			if (c[i] > prevent_divergence) {
-				char ntname[100];
-				char basename[100];
-				nonTerminalName(ntname, nt);
-				nonTerminalName(basename, base);
+				const char *ntname = nonTerminalName(nt);
+				const char *basename = nonTerminalName(base);
+
 				fprintf(stderr, "ERROR:  The grammar appears to diverge\n");
 				fprintf(stderr, "\tRelative Costs: %s(0), %s(%d)\n", basename, ntname, c[i]);
 				fprintf(stderr, "\tOffending Operator: %s\n", its->op->name);
@@ -128,10 +128,9 @@ CHECKDIVERGE(c, its, nt, base) DeltaPtr c; Item_Set its; int nt; int base;
 		}
 #endif /*NOLEX*/
 	} else if (PRINCIPLECOST(c) > prevent_divergence) {
-		char ntname[100];
-		char basename[100];
-		nonTerminalName(ntname, nt);
-		nonTerminalName(basename, base);
+		const char *ntname = nonTerminalName(nt);
+		const char *basename = nonTerminalName(base);
+
 		fprintf(stderr, "ERROR:  The grammar appears to diverge\n");
 		fprintf(stderr, "\tRelative Costs: %s(0), %s(%d)\n", basename, ntname, PRINCIPLECOST(c));
 		fprintf(stderr, "\tOffending Operator: %s\n", its->op->name);

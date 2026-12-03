@@ -1,6 +1,8 @@
 char rcsid_be[] = "$Id: be.c,v 4.10 1995/09/13 23:42:42 todd Exp todd $";
 
+#include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "b.h"
 #include "fe.h"
@@ -10,25 +12,27 @@ char rcsid_be[] = "$Id: be.c,v 4.10 1995/09/13 23:42:42 todd Exp todd $";
 FILE *outfile;
 char *prefix = "burm";
 
-static void doKids ARGS((RuleAST));
-static void doLabel ARGS((Operator));
-static void doLayout ARGS((RuleAST));
-static void doMakeTable ARGS((Operator));
-static void doVector ARGS((RuleAST));
-static void layoutNts ARGS((PatternAST));
-static void makeIndex_Map ARGS((Dimension));
-static void makePvector ARGS((void));
-static void makeState ARGS((void));
-static void printPatternAST ARGS((PatternAST));
-static void printPatternAST_int ARGS((PatternAST));
-static void setVectors ARGS((PatternAST));
-static void trailing_zeroes ARGS((int));
-static int seminal ARGS((int from, int to));
-static void printRule ARGS((RuleAST, char *));
+static void doKids(void *);
+static void doLabel(void *);
+static void doLayout(RuleAST);
+static void doMakeTable(void *);
+static void doVector(void *);
+static void layoutNts(PatternAST);
+static void makeIndex_Map(Dimension);
+static void makePvector(void);
+static void makeState(void);
+static void printPatternAST(PatternAST);
+static void printPatternAST_int(PatternAST);
+static void setVectors(PatternAST);
+static void trailing_zeroes(int);
+static int seminal(int from, int to);
+static void printRule(RuleAST, char *);
+static void makeCostVector(int, DeltaCost);
 
 static void
-doLabel(op) Operator op;
+doLabel(void *x)
 {
+	Operator op = x;
 	fprintf(outfile, "\tcase %d:\n", op->num);
 
 	switch (op->arity) {
@@ -56,7 +60,7 @@ doLabel(op) Operator op;
 }
 
 int
-opsOfArity(arity) int arity;
+opsOfArity(int arity)
 {
 	int c;
 	List l;
@@ -73,7 +77,7 @@ opsOfArity(arity) int arity;
 }
 
 static void
-trailing_zeroes(z) int z;
+trailing_zeroes(int z)
 {
 	int i;
 
@@ -83,15 +87,12 @@ trailing_zeroes(z) int z;
 }
 
 void
-makeLabel()
+makeLabel(void)
 {
 	int flag;
 
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "int %s_label(%s_NODEPTR_TYPE n);\n", prefix, prefix);
 	fprintf(outfile, "int %s_label(%s_NODEPTR_TYPE n) {\n", prefix, prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "int %s_label(n) %s_NODEPTR_TYPE n; {\n", prefix, prefix);
-	fprintf(outfile, "#endif\n");
 
 	fprintf(outfile, 
 	"\t%s_assert(n, %s_PANIC(\"NULL pointer passed to %s_label\\n\"));\n",
@@ -127,7 +128,7 @@ makeLabel()
 }
 
 static void
-makeState()
+makeState(void)
 {
 	fprintf(outfile, "int %s_state(int op, int l, int r) {\n", prefix);
 	fprintf(outfile, 
@@ -139,28 +140,58 @@ makeState()
 	fprintf(outfile, "\tswitch (op) {\n");
 	fprintf(outfile, "\tdefault: %s_PANIC(\"Bad op %%d in %s_state\\n\", op); abort(); return 0;\n", prefix, prefix);
 
-	foreachList((ListFn) doLabel, operators);
+	foreachList(doLabel, operators);
 
 	fprintf(outfile, "\t}\n");
 	fprintf(outfile, "}\n");
 }
 
-static char cumBuf[4000];
+#define RULEBUF_SIZE	4000
+
+static char cumBuf[RULEBUF_SIZE];
 static int vecIndex;
-char vecBuf[4000];
+static char vecBuf[RULEBUF_SIZE];
+
+/* snprintf into one of the RULEBUF_SIZE buffers; overflow is fatal */
+static void
+bufPrintf(char *buf, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(buf, RULEBUF_SIZE, fmt, ap);
+	va_end(ap);
+	if (n < 0 || n >= RULEBUF_SIZE) {
+		fprintf(stderr, "ERROR: rule pattern too large\n");
+		exit(1);
+	}
+}
 
 static void
-setVectors(ast) PatternAST ast;
+appendCum(const char *s)
 {
-	char old[4000];
+	size_t len = strlen(cumBuf);
+
+	if (len + strlen(s) >= sizeof(cumBuf)) {
+		fprintf(stderr, "ERROR: rule pattern too large\n");
+		exit(1);
+	}
+	strcpy(cumBuf + len, s);
+}
+
+static void
+setVectors(PatternAST ast)
+{
+	char old[RULEBUF_SIZE];
 
 	switch (ast->sym->tag) {
 	default:
 		assert(0);
 		break;
 	case NONTERMINAL:
-		sprintf(old, "\t\tkids[%d] = %s;\n", vecIndex, vecBuf);
-		strcat(cumBuf, old);
+		bufPrintf(old, "\t\tkids[%d] = %s;\n", vecIndex, vecBuf);
+		appendCum(old);
 		vecIndex++;
 		return;
 	case OPERATOR:
@@ -172,16 +203,16 @@ setVectors(ast) PatternAST ast;
 			return;
 		case 1:
 			strcpy(old, vecBuf);
-			sprintf(vecBuf, "%s_LEFT_CHILD(%s)", prefix, old);
+			bufPrintf(vecBuf, "%s_LEFT_CHILD(%s)", prefix, old);
 			setVectors((PatternAST) ast->children->x);
 			strcpy(vecBuf, old);
 			return;
 		case 2:
 			strcpy(old, vecBuf);
-			sprintf(vecBuf, "%s_LEFT_CHILD(%s)", prefix, old);
+			bufPrintf(vecBuf, "%s_LEFT_CHILD(%s)", prefix, old);
 			setVectors((PatternAST) ast->children->x);
 
-			sprintf(vecBuf, "%s_RIGHT_CHILD(%s)", prefix, old);
+			bufPrintf(vecBuf, "%s_RIGHT_CHILD(%s)", prefix, old);
 			setVectors((PatternAST) ast->children->next->x);
 			strcpy(vecBuf, old);
 			return;
@@ -193,7 +224,7 @@ setVectors(ast) PatternAST ast;
 #define MAX_VECTOR	10
 
 void
-makeRuleTable()
+makeRuleTable(void)
 {
 	int s,nt;
 
@@ -225,7 +256,7 @@ makeRuleTable()
 }
 
 static void
-makeIndex_Map(d) Dimension d;
+makeIndex_Map(Dimension d)
 {
 	int s;
 
@@ -242,8 +273,9 @@ makeIndex_Map(d) Dimension d;
 }
 
 static void
-doMakeTable(op) Operator op;
+doMakeTable(void *x)
 {
+	Operator op = x;
 	int s;
 	int i,j;
 	Dimension d;
@@ -305,15 +337,15 @@ doMakeTable(op) Operator op;
 }
 
 void
-makeTables()
+makeTables(void)
 {
-	foreachList((ListFn) doMakeTable, operators);
+	foreachList(doMakeTable, operators);
 }
 
 RuleAST *pVector;
 
 void
-makeLHSmap()
+makeLHSmap(void)
 {
 	int i;
 
@@ -329,10 +361,11 @@ makeLHSmap()
 			fprintf(outfile, "\t0,\n");
 		}
 	}
-	fprintf(outfile, "};\n\n", prefix);
+	fprintf(outfile, "};\n\n");
 }
 
-static int seminal(from, to)
+static int
+seminal(int from, int to)
 {
 	return allpairs[from][to].rule ? allpairs[from][to].rule->erulenum : 0;
 
@@ -353,7 +386,7 @@ static int seminal(from, to)
 }
 
 void
-makeClosureArray()
+makeClosureArray(void)
 {
 	int i, j;
 
@@ -375,8 +408,8 @@ makeClosureArray()
 	fprintf(outfile, "};\n");
 }
 
-void
-makeCostVector(z,d) int z; DeltaCost d;
+static void
+makeCostVector(int z, DeltaCost d)
 {
 	fprintf(outfile, "\t{");
 #ifdef NOLEX
@@ -404,7 +437,7 @@ makeCostVector(z,d) int z; DeltaCost d;
 }
 
 void
-makeCostArray()
+makeCostArray(void)
 {
 	int i;
 
@@ -414,7 +447,7 @@ makeCostArray()
 
 	fprintf(outfile, "short %s_cost[][%d] = {\n", prefix, DELTAWIDTH);
 	for (i = 0; i <= max_erule_num; i++) {
-		makeCostVector(pVector[i], pVector[i] ? pVector[i]->rule->delta : 0);
+		makeCostVector(pVector[i] != 0, pVector[i] ? pVector[i]->rule->delta : 0);
 		fprintf(outfile, ", /* ");
 		printRule(pVector[i], "(none)");
 		fprintf(outfile, " = %d */\n", i);
@@ -423,10 +456,9 @@ makeCostArray()
 }
 
 void
-makeStateStringArray()
+makeStateStringArray(void)
 {
 	int s;
-	int nt;
 	int states;
 	
 	states = globalMap->count;
@@ -441,7 +473,7 @@ makeStateStringArray()
 }
 
 void
-makeDeltaCostArray()
+makeDeltaCostArray(void)
 {
 	int s;
 	int nt;
@@ -453,7 +485,7 @@ makeDeltaCostArray()
 	for (s = 0; s < states-1; s++) {
 		fprintf(outfile, "{ /* state #%d: ", s+1);
 		printRepresentative(outfile, sortedStates[s]);
-		fprintf(outfile, " */\n", s+1);
+		fprintf(outfile, " */\n");
 		fprintf(outfile, "\t{0},\n");
 		for (nt = 1; nt < last_user_nonterminal; nt++) {
 			makeCostVector(1, sortedStates[s]->closed[nt].delta);
@@ -473,7 +505,7 @@ makeDeltaCostArray()
 }
 
 static void
-printPatternAST_int(p) PatternAST p;
+printPatternAST_int(PatternAST p)
 {
 	List l;
 
@@ -498,7 +530,7 @@ printPatternAST_int(p) PatternAST p;
 }
 
 static void
-printPatternAST(p) PatternAST p;
+printPatternAST(PatternAST p)
 {
 	List l;
 
@@ -519,7 +551,7 @@ printPatternAST(p) PatternAST p;
 }
 
 static void
-layoutNts(ast) PatternAST ast;
+layoutNts(PatternAST ast)
 {
 	char out[30];
 
@@ -528,8 +560,8 @@ layoutNts(ast) PatternAST ast;
 		assert(0);
 		break;
 	case NONTERMINAL:
-		sprintf(out, "%d, ", ast->sym->u.nt->num);
-		strcat(cumBuf, out);
+		snprintf(out, sizeof(out), "%d, ", ast->sym->u.nt->num);
+		appendCum(out);
 		return;
 	case OPERATOR:
 		switch (ast->sym->u.op->arity) {
@@ -551,8 +583,9 @@ layoutNts(ast) PatternAST ast;
 }
 
 static void
-doVector(ast) RuleAST ast;
+doVector(void *x)
 {
+	RuleAST ast = x;
 	if (pVector[ast->rule->erulenum]) {
 		fprintf(stderr, "ERROR: non-unique external rule number: (%d)\n", ast->rule->erulenum);
 		exit(1);
@@ -561,22 +594,22 @@ doVector(ast) RuleAST ast;
 }
 
 static void
-makePvector()
+makePvector(void)
 {
 	pVector = (RuleAST*) zalloc((max_erule_num+1) * sizeof(RuleAST));
-	foreachList((ListFn) doVector, ruleASTs);
+	foreachList(doVector, ruleASTs);
 }
 
 static void
-doLayout(ast) RuleAST ast;
+doLayout(RuleAST ast)
 {
-	sprintf(cumBuf, "{ ");
+	strcpy(cumBuf, "{ ");
 	layoutNts(ast->pat);
-	strcat(cumBuf, "0 }");
+	appendCum("0 }");
 }
 
 void
-makeNts()
+makeNts(void)
 {
 	int i;
 	int new;
@@ -593,11 +626,9 @@ makeNts()
 			doLayout(pVector[i]);
 			pVector[i]->nts = addString(nts, cumBuf, i, &new);
 			if (new) {
-				char ename[50];
+				char *ename = zprintf("%s_r%d_nts", prefix, i);
 
-				sprintf(ename, "%s_r%d_nts", prefix, i);
-				pVector[i]->nts->ename = (char*) zalloc(strlen(ename)+1);
-				strcpy(pVector[i]->nts->ename, ename);
+				pVector[i]->nts->ename = ename;
 				fprintf(outfile, "static short %s[] =", ename);
 				fprintf(outfile, "%s;\n", cumBuf);
 			}
@@ -616,7 +647,7 @@ makeNts()
 }
 
 static void
-printRule(r,d) RuleAST r; char *d;
+printRule(RuleAST r, char *d)
 {
 	if (r) {
 		fprintf(outfile, "%s: ", r->rule->lhs->name);
@@ -627,7 +658,7 @@ printRule(r,d) RuleAST r; char *d;
 }
 
 void
-makeRuleDescArray()
+makeRuleDescArray(void)
 {
 	int i;
 
@@ -643,9 +674,6 @@ makeRuleDescArray()
 	}
 	for (i = 1; i <= max_erule_num; i++) {
 		if (pVector[i]) {
-			Operator o;
-			NonTerminal t;
-
 			fprintf(outfile, "short %s_rule_descriptor_%d[] = {", prefix, i);
 			fprintf(outfile, "%5d,", -pVector[i]->rule->lhs->num);
 			printPatternAST_int(pVector[i]->pat);
@@ -668,7 +696,7 @@ makeRuleDescArray()
 
 
 void
-makeRuleDescArray2()
+makeRuleDescArray2(void)
 {
 	int i;
 
@@ -687,15 +715,14 @@ makeRuleDescArray2()
 	for (i = 1; i <= max_erule_num; i++) {
 		fprintf(outfile, "\t");
 		if (pVector[i]) {
-			Operator o;
-			NonTerminal t;
+			Pattern pat = pVector[i]->rule->pat;
 
 			fprintf(outfile, "{");
 			fprintf(outfile, "%5d, %5d, %5d, %5d",
 				pVector[i]->rule->lhs->num,
-				(o = pVector[i]->rule->pat->op) ? o->num : 0,
-				(t = pVector[i]->rule->pat->children[0]) ? t->num : 0,
-				(t = pVector[i]->rule->pat->children[1]) ? t->num : 0
+				pat->op ? pat->op->num : 0,
+				pat->children[0] ? pat->children[0]->num : 0,
+				pat->children[1] ? pat->children[1]->num : 0
 				);
 			fprintf(outfile, "} /* ");
 			printRule(pVector[i], "0");
@@ -709,7 +736,7 @@ makeRuleDescArray2()
 }
 
 void
-makeStringArray()
+makeStringArray(void)
 {
 	int i;
 
@@ -735,7 +762,7 @@ makeStringArray()
 }
 
 void
-makeRule()
+makeRule(void)
 {
 	fprintf(outfile, "int %s_rule(int state, int goalnt) {\n", prefix);
 	fprintf(outfile, 
@@ -751,8 +778,9 @@ makeRule()
 static StrTable kids;
 
 static void
-doKids(ast) RuleAST ast;
+doKids(void *x)
 {
+	RuleAST ast = x;
 	int new;
 
 	vecIndex = 0;
@@ -765,18 +793,15 @@ doKids(ast) RuleAST ast;
 }
 
 void
-makeKids()
+makeKids(void)
 {
 	List e;
 	IntList r;
 
 	kids = newStrTable();
 
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "%s_NODEPTR_TYPE * %s_kids(%s_NODEPTR_TYPE p, int rulenumber, %s_NODEPTR_TYPE *kids);\n", prefix, prefix, prefix, prefix);
 	fprintf(outfile, "%s_NODEPTR_TYPE * %s_kids(%s_NODEPTR_TYPE p, int rulenumber, %s_NODEPTR_TYPE *kids) {\n", prefix, prefix, prefix, prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "%s_NODEPTR_TYPE * %s_kids(p, rulenumber, kids) %s_NODEPTR_TYPE p; int rulenumber; %s_NODEPTR_TYPE *kids; {\n", prefix, prefix, prefix, prefix);
-	fprintf(outfile, "#endif\n");
 
 	fprintf(outfile, 
 	"\t%s_assert(p, %s_PANIC(\"NULL node pointer passed to %s_kids\\n\"));\n",
@@ -790,7 +815,7 @@ makeKids()
 	fprintf(outfile, "\t\tabort();\n");
 	fprintf(outfile, "\t\t/* NOTREACHED */\n");
 
-	foreachList((ListFn) doKids, ruleASTs);
+	foreachList(doKids, ruleASTs);
 
 	for (e = kids->elems; e; e = e->next) {
 		StrTableElement el = (StrTableElement) e->x;
@@ -807,13 +832,10 @@ makeKids()
 }
 
 void
-makeOpLabel()
+makeOpLabel(void)
 {
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "int %s_op_label(%s_NODEPTR_TYPE p);\n", prefix, prefix);
 	fprintf(outfile, "int %s_op_label(%s_NODEPTR_TYPE p) {\n", prefix, prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "int %s_op_label(p) %s_NODEPTR_TYPE p; {\n", prefix, prefix);
-	fprintf(outfile, "#endif\n");
 	fprintf(outfile, 
 	"\t%s_assert(p, %s_PANIC(\"NULL pointer passed to %s_op_label\\n\"));\n",
 				prefix, prefix, prefix);
@@ -822,13 +844,10 @@ makeOpLabel()
 }
 
 void
-makeStateLabel()
+makeStateLabel(void)
 {
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "int %s_state_label(%s_NODEPTR_TYPE p);\n", prefix, prefix);
 	fprintf(outfile, "int %s_state_label(%s_NODEPTR_TYPE p) {\n", prefix, prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "int %s_state_label(p) %s_NODEPTR_TYPE p; {\n", prefix, prefix);
-	fprintf(outfile, "#endif\n");
 
 	fprintf(outfile, 
 	"\t%s_assert(p, %s_PANIC(\"NULL pointer passed to %s_state_label\\n\"));\n",
@@ -838,13 +857,10 @@ makeStateLabel()
 }
 
 void
-makeChild()
+makeChild(void)
 {
-	fprintf(outfile, "#ifdef __STDC__\n");
+	fprintf(outfile, "%s_NODEPTR_TYPE %s_child(%s_NODEPTR_TYPE p, int index);\n", prefix, prefix, prefix);
 	fprintf(outfile, "%s_NODEPTR_TYPE %s_child(%s_NODEPTR_TYPE p, int index) {\n", prefix, prefix, prefix);
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "%s_NODEPTR_TYPE %s_child(p, index) %s_NODEPTR_TYPE p; int index; {\n", prefix, prefix, prefix);
-	fprintf(outfile, "#endif\n");
 
 	fprintf(outfile, 
 	"\t%s_assert(p, %s_PANIC(\"NULL pointer passed to %s_child\\n\"));\n",
@@ -865,7 +881,7 @@ static Operator *opVector;
 static int maxOperator;
 
 void
-makeOperatorVector()
+makeOperatorVector(void)
 {
 	List l;
 
@@ -888,7 +904,7 @@ makeOperatorVector()
 }
 
 void
-makeOperators()
+makeOperators(void)
 {
 	int i;
 
@@ -921,7 +937,7 @@ makeOperators()
 }
 
 void
-makeDebug()
+makeDebug(void)
 {
 	fprintf(outfile, "#ifdef DEBUG\n");
 	fprintf(outfile, "int %s_debug;\n", prefix);
@@ -929,7 +945,7 @@ makeDebug()
 }
 
 void
-makeSimple()
+makeSimple(void)
 {
 	makeRuleTable();
 	makeTables();
@@ -938,7 +954,7 @@ makeSimple()
 }
 
 void
-startOptional()
+startOptional(void)
 {
 	fprintf(outfile, "#ifdef %s_STATE_LABEL\n", prefix);
 	fprintf(outfile, "#define %s_INCLUDE_EXTRA\n", prefix);
@@ -958,7 +974,7 @@ startOptional()
 }
 
 void
-makeNonterminals()
+makeNonterminals(void)
 {
 	List l;
 
@@ -972,7 +988,7 @@ makeNonterminals()
 }
 
 void
-makeNonterminalArray()
+makeNonterminalArray(void)
 {
 	int i;
 	List l;
@@ -999,22 +1015,18 @@ makeNonterminalArray()
 }
 
 void
-endOptional()
+endOptional(void)
 {
 	fprintf(outfile, "#endif /* %s_INCLUDE_EXTRA */\n", prefix);
 }
 
 void
-startBurm()
+startBurm(void)
 {
 	fprintf(outfile, "#ifndef %s_PANIC\n", prefix);
 	fprintf(outfile, "#define %s_PANIC\tPANIC\n", prefix);
 	fprintf(outfile, "#endif /* %s_PANIC */\n", prefix);
-	fprintf(outfile, "#ifdef __STDC__\n");
 	fprintf(outfile, "extern void abort(void);\n");
-	fprintf(outfile, "#else\n");
-	fprintf(outfile, "extern void abort();\n");
-	fprintf(outfile, "#endif\n");
 	fprintf(outfile, "#ifdef NDEBUG\n");
  	fprintf(outfile, "#define %s_assert(x,y)\t;\n", prefix);
 	fprintf(outfile, "#else\n");
@@ -1023,7 +1035,7 @@ startBurm()
 }
 
 void
-reportDiagnostics()
+reportDiagnostics(void)
 {
 	List l;
 

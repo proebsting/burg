@@ -51,3 +51,21 @@ Apart from this `README.md`, every file is exactly as extracted:
   `symtab.c`, `table.c`, `trim.c`, `zalloc.c`
 - Example grammar: `sample.gr`
 - The original archives: `burg.shar.gz` and `burg.shar`
+
+## Building
+
+```sh
+make burg    # build the generator
+make         # build, then run the self-test on sample.gr
+```
+
+The sources are ISO C99 and build without warnings under
+`-Wall -Wextra -pedantic`. The parser (`gram.y`) uses only POSIX yacc
+syntax; the Makefile runs `$(YACC)` (default `yacc`) if it works and
+otherwise falls back to `bison -y`, then `byacc`. To pick one explicitly:
+
+```sh
+make YACC='bison -y'
+```
+
+Add `-DNOLEX` to `CFLAGS` to build without lexicographic (`-=`) costs.

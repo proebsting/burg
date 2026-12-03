@@ -1,7 +1,8 @@
 char rcsid_nonterminal[] = "$Id: nonterminal.c,v 4.4 1992/01/07 17:32:57 todd Exp $";
 
-#include "b.h"
 #include <stdio.h>
+#include <string.h>
+#include "b.h"
 
 NonTerminal	start;
 NonTerminalNum	max_nonterminal = 1;
@@ -9,7 +10,7 @@ NonTerminalNum	last_user_nonterminal;
 List		nonterminals;
 
 NonTerminal
-newNonTerminal(name) char *name;
+newNonTerminal(char *name)
 {
 	NonTerminal nt;
 
@@ -25,25 +26,22 @@ newNonTerminal(name) char *name;
 	return nt;
 }
 
-int
-nonTerminalName(buf, i) char *buf; int i;
+const char *
+nonTerminalName(int i)
 {
 	List l;
-	extern char *strcpy ARGS((char *, char *));
 
 	for (l = nonterminals; l; l = l->next) {
 		NonTerminal nt = (NonTerminal) l->x;
 		if (nt->num == i) {
-			strcpy(buf, nt->name);
-			return 1;
+			return nt->name;
 		}
 	}
-	strcpy(buf, "(Unknown NonTerminal)");
-	return 0;
+	return "(Unknown NonTerminal)";
 }
 
 void
-dumpNonTerminal(n) NonTerminal n;
+dumpNonTerminal(NonTerminal n)
 {
 	printf("%s(%d)", n->name, n->num);
 }

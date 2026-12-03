@@ -1,7 +1,7 @@
 char rcsid_main[] = "$Id: main.c,v 4.6 1995/09/13 23:45:04 todd Exp $";
 
-#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "b.h"
 #include "fe.h"
 
@@ -15,15 +15,12 @@ static char *outFileName;
 
 static char version[] = "BURG, Version 1.0";
 
-extern void main ARGS((int argc, char **argv));
-
-void
-main(argc, argv) int argc; char **argv;
+int
+main(int argc, char **argv)
 {
 	int i;
-	extern int atoi ARGS((char *));
 
-	for (i = 1; argv[i]; i++) {
+	for (i = 1; i < argc; i++) {
 		char **needStr = 0;
 		int *needInt = 0;
 
@@ -90,7 +87,7 @@ main(argc, argv) int argc; char **argv;
 			if (argv[i][2]) {
 				v = &argv[i][2];
 			} else {
-				v = argv[++i];
+				v = ++i < argc ? argv[i] : 0;
 				if (!v) {
 					fprintf(stderr, "Expection argument after %s\n", opt);
 					exit(1);
@@ -135,7 +132,7 @@ main(argc, argv) int argc; char **argv;
 	doGrammarNts();
 	build();
 
-	debug(debugTables, foreachList((ListFn) dumpOperator_l, operators));
+	debug(debugTables, foreachList(dumpOperator_l, operators));
 	debug(debugTables, printf("---final set of states ---\n"));
 	debug(debugTables, dumpMapping(globalMap));
 
@@ -180,5 +177,5 @@ main(argc, argv) int argc; char **argv;
 	}
 
 	yypurge();
-	exit(0);
+	return 0;
 }

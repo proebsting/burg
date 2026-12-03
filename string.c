@@ -5,22 +5,22 @@ char rcsid_string[] = "$Id: string.c,v 4.2 1992/01/07 17:32:57 todd Exp $";
 #include "b.h"
 #include "fe.h"
 
-static StrTableElement newStrTableElement ARGS((void));
+static StrTableElement newStrTableElement(void);
 
 StrTable
-newStrTable()
+newStrTable(void)
 {
 	return (StrTable) zalloc(sizeof(struct strTable));
 }
 
 static StrTableElement
-newStrTableElement()
+newStrTableElement(void)
 {
 	return (StrTableElement) zalloc(sizeof(struct strTableElement));
 }
 
 void
-dumpStrTable(t) StrTable t;
+dumpStrTable(StrTable t)
 { 
 	List e;
 	IntList r;
@@ -39,7 +39,7 @@ dumpStrTable(t) StrTable t;
 }
 
 StrTableElement
-addString(t, s, eruleno, new) StrTable t; char *s; int eruleno; int *new;
+addString(StrTable t, char *s, int eruleno, int *new)
 {
 	List l;
 	StrTableElement ste;

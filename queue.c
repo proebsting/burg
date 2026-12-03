@@ -1,12 +1,13 @@
 char rcsid_queue[] = "$Id: queue.c,v 4.2 1992/01/07 17:32:57 todd Exp $";
 
-#include "b.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include "b.h"
 
 Queue globalQ;
 
 Queue
-newQ()
+newQ(void)
 {
 	Queue q;
 
@@ -19,7 +20,7 @@ newQ()
 }
 
 void
-addQ(q, ts) Queue q; Item_Set ts;
+addQ(Queue q, Item_Set ts)
 {
 	List qe;
 
@@ -37,7 +38,7 @@ addQ(q, ts) Queue q; Item_Set ts;
 }
 
 Item_Set
-popQ(q) Queue q;
+popQ(Queue q)
 {
 	List qe;
 	Item_Set ts;
@@ -56,9 +57,13 @@ popQ(q) Queue q;
 }
 
 void
-dumpQ(q) Queue q;
+dumpQ(Queue q)
 {
+	List l;
+
 	printf("Begin Queue\n");
-	foreachList((ListFn)dumpItem_Set, q->head);
+	for (l = q->head; l; l = l->next) {
+		dumpItem_Set((Item_Set) l->x);
+	}
 	printf("End Queue\n");
 }

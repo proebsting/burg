@@ -1,14 +1,16 @@
 char rcsid_burs[] = "$Id: burs.c,v 4.3 1995/09/13 23:43:44 todd Exp $";
 
+#include <stdio.h>
 #include "b.h"
 
 Item_Set errorState;
 
-static void doLeaf ARGS((Operator));
+static void doLeaf(void *);
 
 static void
-doLeaf(leaf) Operator leaf;
+doLeaf(void *x)
 {
+	Operator leaf = x;
 	int new;
 	List pl;
 	Item_Set ts;
@@ -42,7 +44,7 @@ doLeaf(leaf) Operator leaf;
 }
 
 void
-build()
+build(void)
 {
 	int new;
 	List ol;
@@ -56,11 +58,11 @@ build()
 	ts->closed = ts->virgin;
 	addQ(globalQ, ts);
 
-	foreachList((ListFn) doLeaf, leaves);
+	foreachList(doLeaf, leaves);
 
 	debug(debugTables, printf("---initial set of states ---\n"));
 	debug(debugTables, dumpMapping(globalMap));
-	debug(debugTables, foreachList((ListFn) dumpItem_Set, globalQ->head));
+	debug(debugTables, dumpQ(globalQ));
 	
 	for (ts = popQ(globalQ); ts; ts = popQ(globalQ)) {
 		for (ol = operators; ol; ol = ol->next) {
