@@ -9,3 +9,6 @@ tmp
 tmp.c
 misc/alpha-isel
 misc/alpha-isel.c
+*.aux
+*.log
+*.dvi
