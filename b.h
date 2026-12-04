@@ -180,14 +180,7 @@ struct plank {
 };
 typedef struct plank	*Plank;
 
-struct except {
-	short index;
-	short value;
-};
-typedef struct except	*Exception;
-
 struct plankMap {
-	List exceptions;
 	int offset;
 	struct stateMap *values;
 };
@@ -256,7 +249,6 @@ extern List		nonterminals;
 extern List		grammarNts;
 extern Queue		globalQ;
 extern Mapping		globalMap;
-extern int		exceptionTolerance;
 extern int		prevent_divergence;
 extern int		principleCost;
 extern int		lexical;

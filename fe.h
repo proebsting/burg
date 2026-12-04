@@ -140,6 +140,5 @@ extern FILE	*outfile;
 extern char	*prefix;
 extern int 	trimflag;
 extern int 	speedflag;
-extern int 	grammarflag;
 
 #endif /* BURG_FE_H */

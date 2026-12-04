@@ -485,14 +485,6 @@ explain relative costs.
 \odescr{d}{}
 Report a few statistics and flag unused rules and terminals.
 %
-\odescr{e}{} $N$
-Experimental; best left at its default of zero.  \PROG packs its tables
-by letting compatible columns share storage.  With this option, columns
-that disagree in at most $N$ entries may also share, and the entries
-that disagree are recorded as exceptions.  \var{burm\_rule} honors the
-exceptions but the code that computes states does not, so a \PARSER
-built with $N$ greater than zero can label trees incorrectly.
-%
 \odescr{o}{} {\it file}
 Write parser into {\it file}.  Otherwise it writes to the standard output.
 %
@@ -509,9 +501,6 @@ Emit simple tables that are indexed directly by state, instead of the
 default packed tables.  The resulting \PARSER is easier to read, and
 it offers the same interface, including everything that \option{I}
 adds.
-%
-\odescr{G}{}
-Accepted for compatibility; it has no effect.
 %
 \odescr{I}{}
 Emit code for \var{burm\_arity}, \var{burm\_child}, \var{burm\_cost},

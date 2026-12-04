@@ -12,13 +12,11 @@ int speedflag = 0;
 
 Item_Set *sortedStates;
 static struct stateMapTable smt;
-int exceptionTolerance = 0;
 static int plankSize = 32;
 
 static Plank newPlank(void);
 static PlankMap newPlankMap(int);
 static StateMap newStateMap(void);
-static Exception newException(int, int);
 static void enterStateMap(PlankMap, short *, int, int *);
 static List assemblePlanks(void);
 static void assignRules(void *);
@@ -74,17 +72,17 @@ newStateMap(void)
 	return sm;
 }
 
-static Exception
-newException(int index, int value)
-{
-	Exception e;
-
-	e = (Exception) zalloc(sizeof(struct except));
-	e->index = index;
-	e->value = value;
-	return e;
-}
-
+/*
+ * Enter v as a column of some plank, sharing an existing column when the
+ * two agree wherever both are defined.
+ *
+ * An idea that was never realized: a -e N option once let columns that
+ * disagreed in up to N entries share anyway, recording the disagreements
+ * as per-map "exceptions" for the generated code to test first.  Only
+ * the rule macros ever honored them; the state macros did not, so
+ * parsers built that way mislabelled trees.  The option and the
+ * exception lists have been removed.
+ */
 static void
 enterStateMap(PlankMap im, short * v, int width, int *new)
 {
@@ -99,15 +97,10 @@ enterStateMap(PlankMap im, short * v, int width, int *new)
 	size = globalMap->count;
 
 	for (l = smt.maps; l; l = l->next) {
-		int ecount;
-
 		sm = (StateMap) l->x;
-		ecount = 0;
 		for (i = 0; i < size; i++) {
 			if (v[i] != -1 && sm->value[i] != -1 && v[i] != sm->value[i]) {
-				if (++ecount > exceptionTolerance) {
-					goto again;
-				}
+				goto again;
 			}
 		}
 		for (i = 0; i < size; i++) {
@@ -118,8 +111,6 @@ enterStateMap(PlankMap im, short * v, int width, int *new)
 			}
 			if (sm->value[i] == -1) {
 				sm->value[i] = v[i];
-			} else if (v[i] != sm->value[i]) {
-				im->exceptions = newList(newException(i,v[i]), im->exceptions);
 			}
 		}
 		im->values = sm;
@@ -546,22 +537,13 @@ makePlankRuleMacros(void)
 	int i;
 
 	for (i = 1; i < last_user_nonterminal; i++) {
-		List es;
 		PlankMap im = ntVector[i]->pmap;
 		fprintf(outfile, "#define %s_%s_rule(state)\t", prefix, ntVector[i]->name);
 		if (im) {
 			fprintf(outfile, "%s_eruleMap[", prefix);
-			for (es = im->exceptions; es; es = es->next) {
-				Exception e = (Exception) es->x;
-				fprintf(outfile, "((state) == %d ? %d :", 
-						e->index, e->value);
-			}
 			fprintf(outfile, "%s[state].%s", 
 				im->values->plank->name, 
 				im->values->fieldname);
-			for (es = im->exceptions; es; es = es->next) {
-				fprintf(outfile, ")");
-			}
 			fprintf(outfile, " +%d]", im->offset);
 
 		} else {
@@ -632,16 +614,6 @@ doPlankLabelMacrosSafely(void *x)
 		fprintf(outfile, "#define %s_%s_state(l)", prefix, op->name);
 		im0 = op->table->dimen[0]->pmap;
 		if (im0) {
-			if (im0->exceptions) {
-				List es = im0->exceptions;
-				assert(0);
-				fprintf(outfile, "\t\tswitch (l) {\n");
-				for (; es; es = es->next) {
-					Exception e = (Exception) es->x;
-					fprintf(outfile, "\t\tcase %d: return %d;\n", e->index, e->value ? e->value+im0->offset : 0);
-				}
-				fprintf(outfile, "\t\t}\n");
-			}
 			if (speedflag) {
 				fprintf(outfile, "\t( %s[l].%s + %d )\n",
 					im0->values->plank->name, im0->values->fieldname,
@@ -667,59 +639,11 @@ doPlankLabelMacrosSafely(void *x)
 
 		im0 = op->table->dimen[0]->pmap;
 		im1 = op->table->dimen[1]->pmap;
-		if (!im0 && !im1) {
-			Item_Set *ts = transLval(op->table, 1, 1);
+		if (!im0 || !im1) {
 			unmatchable(op);
-			if (*ts) {
-				fprintf(outfile, "\t\treturn %d;\n", (*ts)->newNum+1);
-			} else {
-				fprintf(outfile, "\t\treturn %d;\n", 0);
-			}
-		} else if (!im0) {
-			unmatchable(op);
-			if (im1->exceptions) {
-				List es = im1->exceptions;
-				fprintf(outfile, "\t\tswitch (r) {\n");
-				for (; es; es = es->next) {
-					Exception e = (Exception) es->x;
-					fprintf(outfile, "\t\tcase %d: return %d;\n", e->index, e->value ? e->value+im1->offset : 0);
-				}
-				fprintf(outfile, "\t\t}\n");
-			}
-			fprintf(outfile, "\t\tstate = %s[r].%s; offset = %d;\n", 
-				im1->values->plank->name, im1->values->fieldname, im1->offset);
-			fprintf(outfile, "\t\tbreak;\n");
-		} else if (!im1) {
-			unmatchable(op);
-			if (im0->exceptions) {
-				List es = im0->exceptions;
-				fprintf(outfile, "\t\tswitch (l) {\n");
-				for (; es; es = es->next) {
-					Exception e = (Exception) es->x;
-					fprintf(outfile, "\t\tcase %d: return %d;\n", e->index, e->value ? e->value+im0->offset : 0);
-				}
-				fprintf(outfile, "\t\t}\n");
-			}
-			fprintf(outfile, "\t\tstate = %s[l].%s; offset = %d;\n", 
-				im0->values->plank->name, im0->values->fieldname, im0->offset);
-			fprintf(outfile, "\t\tbreak;\n");
 		} else {
 			assert(im0->offset == 0);
 			assert(im1->offset == 0);
-			/*
-			sprintf(buf, "l = %s[l].%s",
-				im0->values->plank->name, im0->values->fieldname);
-			exceptionSwitch(im0->exceptions, "l", "l =", "break;", 0, buf);
-			sprintf(buf, "r = %s[r].%s",
-				im1->values->plank->name, im1->values->fieldname);
-			exceptionSwitch(im1->exceptions, "r", "r =", "break;", 0, buf);
-
-			fprintf(outfile, "\t\tstate = %s_%s_transition[l][r]; offset = %d;\n", 
-				prefix,
-				op->name,
-				op->baseNum);
-			fprintf(outfile, "\t\tbreak;\n");
-			*/
 
 			if (speedflag) {
 				fprintf(outfile, "\t( %s_%s_transition[%s[l].%s][%s[r].%s] + %d)\n",

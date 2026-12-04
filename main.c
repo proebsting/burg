@@ -54,9 +54,6 @@ main(int argc, char **argv)
 			case 'c':
 				needInt = &prevent_divergence;
 				break;
-			case 'e':
-				needInt = &exceptionTolerance;
-				break;
 			case 'd':
 				diagnostics = 1;
 				break;
@@ -65,9 +62,6 @@ main(int argc, char **argv)
 				break;
 			case 't':
 				trimflag = 1;
-				break;
-			case 'G':
-				grammarflag = 1;
 				break;
 			default:
 				fprintf(stderr, "Bad option (%s)\n", argv[i]);

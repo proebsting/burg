@@ -6,8 +6,6 @@ char rcsid_fe[] = "$Id: fe.c,v 4.7 1995/09/13 23:44:18 todd Exp $";
 #include "b.h"
 #include "fe.h"
 
-int grammarflag;
-
 static int arity;
 
 List	ruleASTs;
